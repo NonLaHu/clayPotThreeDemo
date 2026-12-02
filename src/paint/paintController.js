@@ -74,10 +74,10 @@ function selectColorFromAngle(angle) {
 const paintTargetColor = new THREE.Color();
 const paintCurrentColor = new THREE.Color();
 
-function paintHorizontalRing(centerY,geometry) {
+export function paintHorizontalRing(centerY,geometry) {
   const colors = geometry.attributes.color;
   const positions = geometry.attributes.position;
-  const clampedY = THREE.MathUtils.clamp(centerY, 0, CLAY_POT.INITIAL_HEIGHT);
+  const clampedY = THREE.MathUtils.clamp(centerY, 0, CLAY_POT.MAX_HEIGHT);
 
   // Constant for every vertex; hoisted out of the hot loop.
   const rowHeight = CLAY_POT.INITIAL_HEIGHT / 40;
@@ -110,7 +110,7 @@ const paintPoint = new THREE.Vector3();
 const paintNormal = new THREE.Vector3();
 
 // Reuses the hit already produced by the caller instead of raycasting twice.
-function updateFingerPointer(hit, pot, targetFinger, finger) {
+export function updateFingerPointer(hit, pot, targetFinger, finger) {
   state.sculpt.point = paintPoint.copy(hit.point);
 
   paintNormal
@@ -122,8 +122,8 @@ function updateFingerPointer(hit, pot, targetFinger, finger) {
   finger.visible = true;
 }
 
-function updatePaintHighlight(y) {
-  const clampedY = THREE.MathUtils.clamp(y, 0.1, CLAY_POT.INITIAL_HEIGHT - 0.1);
+export function updatePaintHighlight(y) {
+  const clampedY = THREE.MathUtils.clamp(y, 0.1, CLAY_POT.MAX_HEIGHT - 0.1);
   paintHighlight.position.set(0, clampedY, 0);
 }
 
@@ -302,7 +302,7 @@ state.camera.targetVerticalAngle =
   // ==========================================================
 
   const point = hit[0].point;
-  const paintY = THREE.MathUtils.clamp(point.y, 0, CLAY_POT.INITIAL_HEIGHT);
+  const paintY = THREE.MathUtils.clamp(point.y, 0, CLAY_POT.MAX_HEIGHT);
 
   // ==========================================================
   // SHOW PAINT AREA

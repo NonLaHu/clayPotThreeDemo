@@ -3,6 +3,7 @@ import {
   HAND_CONNECTIONS,
 } from "../core/constants.js";
 
+let container = null;
 let video = null;
 let canvas = null;
 let ctx = null;
@@ -12,47 +13,68 @@ export function initDebug() {
     return;
   }
 
+  container = document.createElement("div");
+  container.id = "debug-cam-box";
+  container.className = "debug-cam-box hidden";
+  container.title = "Tap to minimize/expand camera preview";
+
   // -----------------------------
   // Camera debug video
   // -----------------------------
 
   video = document.createElement("video");
-
+  video.className = "debug-cam-video";
   video.autoplay = true;
   video.playsInline = true;
   video.muted = true;
-
-  video.style.position = "fixed";
-  video.style.bottom = "10px";
-  video.style.right = "10px";
-  video.style.width = "320px";
-  video.style.zIndex = "9999";
-  video.style.transform = "scaleX(-1)";
-
-  document.body.appendChild(video);
+  video.setAttribute("playsinline", "");
+  video.setAttribute("muted", "");
 
   // -----------------------------
   // Hand debug canvas
   // -----------------------------
 
   canvas = document.createElement("canvas");
-
+  canvas.className = "debug-cam-canvas";
   canvas.width = 320;
   canvas.height = 240;
 
-  canvas.style.position = "fixed";
-  canvas.style.bottom = "10px";
-  canvas.style.right = "10px";
-  canvas.style.zIndex = "10000";
-  canvas.style.pointerEvents = "none";
+  video.addEventListener("loadedmetadata", () => {
+    if (video.videoWidth && video.videoHeight) {
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      container.style.aspectRatio = `${video.videoWidth} / ${video.videoHeight}`;
+    }
+  });
 
-  document.body.appendChild(canvas);
+  container.addEventListener("click", () => {
+    container.classList.toggle("minimized");
+  });
+
+  container.appendChild(video);
+  container.appendChild(canvas);
+  document.body.appendChild(container);
 
   ctx = canvas.getContext("2d");
 }
 
+export function setDebugCameraVisible(visible) {
+  if (!container) {
+    return;
+  }
+  container.classList.toggle("hidden", !visible);
+  document.body.classList.toggle("has-debug-cam", Boolean(visible));
+}
+
 export function getDebugVideo() {
   return video;
+}
+
+export function clearDebugHand() {
+  if (!ctx || !canvas) {
+    return;
+  }
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
 }
 
 export function drawHand(hand) {

@@ -104,13 +104,21 @@ export function createSaveFlow(options) {
 }
 
 // Saves the current pot, then opens its 3D viewer page in a new tab.
+// Pre-opens the window synchronously before awaiting network requests so mobile
+// popup blockers (iOS Safari / mobile Chrome) allow the navigation.
 async function viewCurrentIn3D({ geometry, getCameraAngle, getPatternState }) {
+  const popup = window.open("", "_blank");
   const angle = getCameraAngle();
   const state = capturePotState(geometry, getPatternState?.());
   const { id } = await createSave({ ...state, angle });
 
   const viewerUrl = await makeSaveUrl(`/s/${id}`);
-  window.open(viewerUrl, "_blank", "noopener,noreferrer");
+  if (popup && !popup.closed) {
+    popup.opener = null;
+    popup.location.href = viewerUrl;
+  } else {
+    window.location.href = viewerUrl;
+  }
   return id;
 }
 
@@ -118,9 +126,15 @@ async function viewCurrentIn3D({ geometry, getCameraAngle, getPatternState }) {
 function loadPotIn3D() {
   return showLoadCode({
     onLoad: async (rawCode) => {
+      const popup = window.open("", "_blank");
       const id = codeToId(rawCode);
       const viewerUrl = await makeSaveUrl(`/s/${id}`);
-      window.open(viewerUrl, "_blank", "noopener,noreferrer");
+      if (popup && !popup.closed) {
+        popup.opener = null;
+        popup.location.href = viewerUrl;
+      } else {
+        window.location.href = viewerUrl;
+      }
       return true;
     },
   });

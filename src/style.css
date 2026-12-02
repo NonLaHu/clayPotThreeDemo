@@ -1,5 +1,72 @@
 
 
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: #111111;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.webgl-canvas {
+  position: fixed;
+  inset: 0;
+  display: block;
+  touch-action: none;
+}
+
+/* =====================
+   Debug Camera Preview
+   ===================== */
+
+.debug-cam-box {
+  position: fixed;
+  bottom: 10px;
+  right: 10px;
+  width: 320px;
+  aspect-ratio: 4 / 3;
+  z-index: 95;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #000;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+  transition: width 0.2s ease, opacity 0.2s ease;
+}
+
+.debug-cam-box.hidden {
+  display: none;
+}
+
+.debug-cam-box.minimized {
+  width: 96px;
+  opacity: 0.75;
+}
+
+.debug-cam-video,
+.debug-cam-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.debug-cam-video {
+  transform: scaleX(-1);
+}
+
+.debug-cam-canvas {
+  pointer-events: none;
+}
+
 /* =====================
    Transition Overlay
    ===================== */
@@ -590,13 +657,6 @@
   overflow-y: auto;
 }
 
-.pattern-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 8px;
-  padding: 4px;
-}
-
 .pattern-image-placeholder {
   aspect-ratio: 1;
   background: rgba(255, 255, 255, 0.05);
@@ -672,4 +732,158 @@
 
 .see-all-btn:active {
   transform: translateY(0);
+}
+
+/* =====================
+   Mobile Responsive Layouts
+   ===================== */
+
+@media (max-width: 768px) {
+  .debug-cam-box {
+    width: 100px;
+    bottom: calc(100px + env(safe-area-inset-bottom));
+    right: 12px;
+    border-radius: 10px;
+  }
+
+  .debug-cam-box.minimized {
+    width: 68px;
+  }
+
+  /* Paint Room: compact bottom color bar instead of side wheel */
+  #color-selector {
+    left: 12px;
+    right: 12px;
+    top: auto;
+    bottom: calc(14px + env(safe-area-inset-bottom));
+    transform: none;
+    width: auto;
+    height: auto;
+    background: rgba(22, 22, 26, 0.78);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 18px;
+    padding: 10px 12px;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
+  }
+
+  #color-selector.visible {
+    animation: fadeInMobile 0.35s ease-out;
+  }
+
+  @keyframes fadeInMobile {
+    from {
+      opacity: 0;
+      transform: translateY(14px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  .sunflower-wheel {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    overflow-x: auto;
+    padding: 4px 2px;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  .sunflower-wheel::-webkit-scrollbar {
+    display: none;
+  }
+
+  .sunflower-center {
+    display: none;
+  }
+
+  .petal {
+    position: static !important;
+    transform: none !important;
+    flex: 0 0 auto;
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+  }
+
+  .petal:hover {
+    transform: scale(1.08) !important;
+  }
+
+  .petal.selected {
+    transform: scale(1.16) !important;
+    border: 3px solid #FFF8DC;
+  }
+
+  /* Draw Room: bottom horizontal pattern strip */
+  #pattern-panel {
+    left: 12px;
+    right: 12px;
+    top: auto;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    width: auto;
+    box-sizing: border-box;
+    padding: 10px 12px;
+    border-radius: 18px;
+  }
+
+  #pattern-panel.visible {
+    animation: fadeInMobile 0.35s ease-out;
+  }
+
+  .pattern-panel-header,
+  .pattern-section-header,
+  .see-all-btn {
+    display: none;
+  }
+
+  .pattern-sections {
+    margin-bottom: 0;
+  }
+
+  .pattern-section {
+    background: transparent;
+    border: none;
+  }
+
+  .pattern-section.collapsed .pattern-section-content {
+    max-height: none;
+    opacity: 1;
+  }
+
+  .pattern-grid {
+    display: flex;
+    flex-direction: row;
+    gap: 8px;
+    max-height: none;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 2px;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  .pattern-grid::-webkit-scrollbar {
+    display: none;
+  }
+
+  .pattern-image-placeholder {
+    flex: 0 0 58px;
+    min-width: 58px;
+    flex-shrink: 0;
+    width: 58px;
+    height: 58px;
+  }
+
+  .pattern-image-placeholder .placeholder-content {
+    display: none;
+  }
+
+  .pattern-image-placeholder.selected {
+    transform: translateY(-2px);
+  }
 }

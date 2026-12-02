@@ -12,7 +12,15 @@ const DRAW_ROOM = "draw";
 const GESTURE_GUIDES = {
   [SCULPT_ROOM]: [
     {
-      title: "Point Finger",
+      title: "Touch / Mouse: Sculpt",
+      desc: "Drag on the pot to shape width (or choose Height mode below)",
+    },
+    {
+      title: "Touch / Mouse: Camera",
+      desc: "Drag background or pinch with 2 fingers to orbit & zoom",
+    },
+    {
+      title: "Point Finger (Camera)",
       desc: "Aim the sculpting point on the pot",
     },
     {
@@ -30,7 +38,15 @@ const GESTURE_GUIDES = {
   ],
   [PAINT_ROOM]: [
     {
-      title: "Point Finger",
+      title: "Touch / Mouse: Paint",
+      desc: "Pick a color below, then drag on the pot to paint bands",
+    },
+    {
+      title: "Touch / Mouse: Camera",
+      desc: "Drag background or pinch with 2 fingers to orbit & zoom",
+    },
+    {
+      title: "Point Finger (Camera)",
       desc: "Aim the paint height on the pot",
     },
     {
@@ -42,17 +58,21 @@ const GESTURE_GUIDES = {
       desc: "Toggle the sunflower color picker",
     },
     {
-      title: "Rotate Hand",
-      desc: "Sweep the color wheel to pick a color",
-    },
-    {
       title: "Open Palm",
       desc: "Tilt & rotate camera view",
     },
   ],
   [DRAW_ROOM]: [
     {
-      title: "Point Finger",
+      title: "Touch / Mouse: Stamp",
+      desc: "Pick a pattern below, tap & release on the pot to stamp",
+    },
+    {
+      title: "Touch / Mouse: Camera",
+      desc: "Drag background or pinch with 2 fingers to orbit & zoom",
+    },
+    {
+      title: "Point Finger (Camera)",
       desc: "Aim the pattern placement on the pot",
     },
     {
@@ -95,6 +115,7 @@ export function initUI({
   onReset,
   onExport,
   onSoundToggle,
+  onCameraToggle,
   onDone,
   onLoad,
   onUndo,
@@ -138,19 +159,12 @@ export function initUI({
 
         <div class="gesture-widget-icons">
 
-          <div class="hud-dropdown-wrapper">
-            <button
-              id="gesture-menu-btn"
-              class="hud-icon-btn tool-btn"
-              title="Gestures guide"
-              aria-label="Gestures guide"
-            >?</button>
-
-            <div
-              id="gesture-menu"
-              class="hud-dropdown"
-            ></div>
-          </div>
+          <button
+            id="gesture-menu-btn"
+            class="hud-icon-btn tool-btn"
+            title="Gestures guide"
+            aria-label="Gestures guide"
+          >?</button>
 
           <button
             id="gesture-test-btn"
@@ -164,6 +178,11 @@ export function initUI({
         </div>
 
       </div>
+
+      <div
+        id="gesture-menu"
+        class="hud-dropdown"
+      ></div>
 
     </div>
 
@@ -229,6 +248,19 @@ export function initUI({
           class="hud-menu"
         >
 
+          <!-- Camera -->
+          <button
+            id="btn-camera"
+            class="hud-menu-item"
+            title="Toggle hand tracking camera"
+          >
+            <i
+              id="camera-icon"
+              data-feather="camera-off"
+            ></i>
+            <span id="camera-label">Camera Off</span>
+          </button>
+
           <!-- Sound -->
           <button
             id="btn-sound"
@@ -276,6 +308,24 @@ export function initUI({
 
       </div>
 
+    </div>
+
+    <!-- =========================
+         Bottom Touch Sculpt Toolbar (Sculpt Room)
+    ========================== -->
+    <div id="touch-toolbar" class="touch-toolbar" role="toolbar" aria-label="Sculpt mode">
+      <button type="button" class="touch-tool-btn active" data-sculpt-mode="width">
+        <i data-feather="minimize-2"></i>
+        <span>Width</span>
+      </button>
+      <button type="button" class="touch-tool-btn" data-sculpt-mode="height">
+        <i data-feather="maximize-2"></i>
+        <span>Height</span>
+      </button>
+      <button type="button" class="touch-tool-btn" data-sculpt-mode="orbit">
+        <i data-feather="move"></i>
+        <span>Orbit</span>
+      </button>
     </div>
   `;
 
@@ -447,9 +497,45 @@ export function initUI({
     hudMenu.addEventListener(
       "click",
       (e) => {
+        if (e.target.closest(".hud-menu-item")) {
+          hudMenu.classList.remove("open");
+          menuToggle.classList.remove("active");
+          return;
+        }
         e.stopPropagation();
       },
     );
+  }
+
+
+  // =========================
+  // Touch Sculpt Toolbar
+  // =========================
+
+  const touchToolbar = document.getElementById("touch-toolbar");
+  if (touchToolbar) {
+    touchToolbar.querySelectorAll(".touch-tool-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const mode = btn.dataset.sculptMode;
+        if (!mode) return;
+        state.input.sculptMode = mode;
+        touchToolbar.querySelectorAll(".touch-tool-btn").forEach((b) => {
+          b.classList.toggle("active", b === btn);
+        });
+      });
+    });
+  }
+
+
+  // =========================
+  // Camera Toggle
+  // =========================
+
+  const cameraButton = document.getElementById("btn-camera");
+  if (cameraButton && onCameraToggle) {
+    cameraButton.addEventListener("click", () => {
+      onCameraToggle();
+    });
   }
 
 
@@ -501,6 +587,7 @@ export function initUI({
         id="sound-icon"
         data-feather="${iconName}"
       ></i>
+      <span>${soundEnabled ? "Sound On" : "Sound"}</span>
     `;
 
 
@@ -851,6 +938,39 @@ export function initPatternPanel() {
     window.feather.replace();
   }
 }
+export function setCameraButtonState(active, available = true) {
+  const btn = document.getElementById("btn-camera");
+  if (!btn) return;
+
+  const iconName = active ? "camera" : "camera-off";
+  const labelText = !available
+    ? "Camera N/A"
+    : active
+      ? "Camera On"
+      : "Camera Off";
+
+  btn.innerHTML = `
+    <i id="camera-icon" data-feather="${iconName}"></i>
+    <span id="camera-label">${labelText}</span>
+  `;
+  btn.title = !available
+    ? "Camera requires HTTPS or permission"
+    : active
+      ? "Turn off hand tracking camera"
+      : "Turn on hand tracking camera";
+
+  if (window.feather) {
+    window.feather.replace();
+  }
+}
+
+export function updateToolbarForRoom(room) {
+  const touchToolbar = document.getElementById("touch-toolbar");
+  if (!touchToolbar) return;
+
+  touchToolbar.style.display = room === SCULPT_ROOM ? "flex" : "none";
+}
+
 export function updateStageUI() {
   const undoButton =
     document.getElementById(

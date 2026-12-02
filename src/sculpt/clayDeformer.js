@@ -2,7 +2,13 @@ import * as THREE from "three";
 import { SCULPT, CLAY_POT } from "../core/constants.js";
 import { state } from "../core/state.js";
 
-export function deformClay(geometry, clayPositions, radiusChange, heightChange) {
+export function deformClay(
+  geometry,
+  clayPositions,
+  radiusChange,
+  heightChange,
+  maxDeform = 0.003,
+) {
   if (!state.sculpt.point) {
     return;
   }
@@ -30,11 +36,14 @@ export function deformClay(geometry, clayPositions, radiusChange, heightChange) 
 
     const deformation = THREE.MathUtils.clamp(
       radiusChange * brushStrength * 3,
-      -0.003,
-      0.003,
+      -maxDeform,
+      maxDeform,
     );
 
-    const newRadius = radius * (1 + deformation);
+    const newRadius = Math.max(
+      0.05,
+      radius * (1 + deformation),
+    );
 
     const heightScale = 1 + heightChange * brushStrength * 8;
 

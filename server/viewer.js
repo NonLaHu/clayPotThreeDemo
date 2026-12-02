@@ -172,27 +172,81 @@ function updateCamera() {
   camera.lookAt(0, 1, 0);
 }
 
-let dragging = false;
-let px = 0, py = 0;
+const activePointers = new Map();
+let prevPinchDist = 0;
+let prevMidX = 0;
+let prevMidY = 0;
+
+function getPinchMetrics() {
+  const pts = Array.from(activePointers.values());
+  return {
+    dist: Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y),
+    midX: (pts[0].x + pts[1].x) * 0.5,
+    midY: (pts[0].y + pts[1].y) * 0.5,
+  };
+}
 
 function pointerDown(e) {
-  dragging = true;
-  px = e.clientX;
-  py = e.clientY;
+  try {
+    canvas.setPointerCapture(e.pointerId);
+  } catch {
+    // ignore
+  }
+  activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+  if (activePointers.size === 2) {
+    const m = getPinchMetrics();
+    prevPinchDist = m.dist;
+    prevMidX = m.midX;
+    prevMidY = m.midY;
+  } else if (activePointers.size === 1) {
+    prevMidX = e.clientX;
+    prevMidY = e.clientY;
+  }
 }
+
 function pointerMove(e) {
-  if (!dragging) return;
-  const dx = e.clientX - px;
-  const dy = e.clientY - py;
-  px = e.clientX;
-  py = e.clientY;
-  yaw -= dx * 0.005;
-  pitch = Math.max(pitchMin, Math.min(pitchMax, pitch + dy * 0.005));
-  requestRender();
+  if (!activePointers.has(e.pointerId)) return;
+  activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+  if (activePointers.size === 2) {
+    const m = getPinchMetrics();
+    const dx = m.midX - prevMidX;
+    const dy = m.midY - prevMidY;
+    yaw -= dx * 0.005;
+    pitch = Math.max(pitchMin, Math.min(pitchMax, pitch + dy * 0.005));
+
+    if (m.dist > 5 && prevPinchDist > 5) {
+      radius = Math.max(radiusMin, Math.min(radiusMax, radius * (prevPinchDist / m.dist)));
+    }
+
+    prevPinchDist = m.dist;
+    prevMidX = m.midX;
+    prevMidY = m.midY;
+    requestRender();
+    return;
+  }
+
+  if (activePointers.size === 1) {
+    const dx = e.clientX - prevMidX;
+    const dy = e.clientY - prevMidY;
+    prevMidX = e.clientX;
+    prevMidY = e.clientY;
+    yaw -= dx * 0.005;
+    pitch = Math.max(pitchMin, Math.min(pitchMax, pitch + dy * 0.005));
+    requestRender();
+  }
 }
-function pointerUp() {
-  dragging = false;
+
+function pointerUp(e) {
+  activePointers.delete(e.pointerId);
+  if (activePointers.size === 1) {
+    const pt = Array.from(activePointers.values())[0];
+    prevMidX = pt.x;
+    prevMidY = pt.y;
+  }
 }
+
 function wheel(e) {
   e.preventDefault();
   radius = Math.max(radiusMin, Math.min(radiusMax, radius + e.deltaY * 0.001));
@@ -202,6 +256,7 @@ function wheel(e) {
 canvas.addEventListener("pointerdown", pointerDown);
 window.addEventListener("pointermove", pointerMove);
 window.addEventListener("pointerup", pointerUp);
+window.addEventListener("pointercancel", pointerUp);
 canvas.addEventListener("wheel", wheel, { passive: false });
 
 // The scene only changes when the user orbits/zooms or the canvas resizes, so

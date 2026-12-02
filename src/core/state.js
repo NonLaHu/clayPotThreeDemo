@@ -58,4 +58,11 @@ camera: {
     thumbsUpActive: false,
     thumbsUpDuration: 2000,
   },
+
+  input: {
+    cameraActive: false,
+    cameraAvailable: false,
+    sculptMode: "width", // "width" | "height" | "orbit"
+    pointerActive: false,
+  },
 };

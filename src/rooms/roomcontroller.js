@@ -1,13 +1,14 @@
 
 import { ROOM_STATE } from "../core/constants.js";
 import { state } from "../core/state.js";
-import { updateGestureGuide } from "../UI/ui.js";
 import {
   updateWheelSound,
   stopSculptSound,
 } from "../sound.js";
 import {
-  updateStageUI
+  updateStageUI,
+  updateGestureGuide,
+  updateToolbarForRoom,
 } from "../UI/ui.js";
 import { paintHighlight } from "../scene/create.js";
 
@@ -57,6 +58,7 @@ export function transitionToPaintRoom() {
 
     // Swap gesture guide to painting gestures
     updateGestureGuide(ROOM_STATE.PAINT_ROOM);
+    updateToolbarForRoom(ROOM_STATE.PAINT_ROOM);
 
     // Change room
     state.room = ROOM_STATE.PAINT_ROOM;
@@ -128,6 +130,7 @@ export function transitionToDrawRoom() {
 
     // Change gesture guide
     updateGestureGuide(ROOM_STATE.DRAW_ROOM);
+    updateToolbarForRoom(ROOM_STATE.DRAW_ROOM);
 
     // Change room
     state.room = ROOM_STATE.DRAW_ROOM;

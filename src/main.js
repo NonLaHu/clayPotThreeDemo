@@ -14,6 +14,8 @@ import {
   initDebug,
   getDebugVideo,
   drawHand,
+  setDebugCameraVisible,
+  clearDebugHand,
 } from "./debug/debug.js";
 import { state } from "./core/state.js";
 import { measurePot } from "./core/measure.js";
@@ -36,7 +38,8 @@ import { adjustColorBrightness } from "./scene/functions.js";
 import { deformClay } from "./sculpt/clayDeformer.js";
 
 import { updateHandInput } from "./interaction/handInput.js";
-import { initUI, updateGestureHUD, updateGestureGuide, initPatternPanel, setPatternSelectCallback, createColorLockTimer, showColorLockTimer, hideColorLockTimer, updateColorLockTimer, createThumbsUpTimer, showThumbsUpTimer, hideThumbsUpTimer, updateThumbsUpTimer, createMeasurementsReadout, updateMeasurementsUI } from "./UI/ui.js";
+import { initPointerInput } from "./interaction/pointerInput.js";
+import { initUI, updateGestureHUD, updateGestureGuide, initPatternPanel, setPatternSelectCallback, setCameraButtonState, createColorLockTimer, showColorLockTimer, hideColorLockTimer, updateColorLockTimer, createThumbsUpTimer, showThumbsUpTimer, hideThumbsUpTimer, updateThumbsUpTimer, createMeasurementsReadout, updateMeasurementsUI } from "./UI/ui.js";
 import { openGestureTest, closeGestureTest } from "./UI/gestureTest.js";
 import { confirmReset } from "./UI/resetConfirm.js";
 
@@ -88,8 +91,32 @@ function sleep(ms) {
 
 // CAMERA / WEBCAM
 let cameraStream = null;
+let handInitialized = false;
+
+function stopCamera() {
+  if (cameraStream) {
+    cameraStream.getTracks().forEach((track) => {
+      track.stop();
+    });
+    cameraStream = null;
+  }
+
+  const video = getDebugVideo();
+  if (video) {
+    video.srcObject = null;
+  }
+
+  state.input.cameraActive = false;
+  setDebugCameraVisible(false);
+  clearDebugHand();
+  setCameraButtonState(false, state.input.cameraAvailable);
+}
 
 async function startCamera() {
+  if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== "function") {
+    throw new Error("Camera API requires HTTPS or localhost.");
+  }
+
   const video = getDebugVideo();
 
   // Stop previous stream if retrying
@@ -102,16 +129,45 @@ async function startCamera() {
   cameraStream =
     await navigator.mediaDevices.getUserMedia({
       video: {
-        width: 640,
-        height: 480,
+        facingMode: "user",
+        width: { ideal: 640 },
+        height: { ideal: 480 },
       },
+      audio: false,
     });
 
-  video.srcObject = cameraStream;
+  if (video) {
+    video.srcObject = cameraStream;
+    await video.play();
+  }
 
-  await video.play();
+  state.input.cameraActive = true;
+  state.input.cameraAvailable = true;
+  setDebugCameraVisible(true);
+  setCameraButtonState(true, true);
 
   console.log("camera ready");
+}
+
+async function toggleCamera() {
+  if (state.input.cameraActive) {
+    stopCamera();
+    return;
+  }
+
+  try {
+    await startCamera();
+    if (!handInitialized) {
+      await initHand();
+      handInitialized = true;
+    }
+  } catch (error) {
+    console.warn("Could not enable camera:", error);
+    stopCamera();
+    window.alert(
+      "Could not start camera. Make sure camera permission is allowed and the page is opened over HTTPS (or use Touch / Mouse controls).",
+    );
+  }
 }
 // SCENE
 let patternScene = null;
@@ -156,8 +212,26 @@ const renderer = new THREE.WebGLRenderer({
   powerPreference: "high-performance",
 });
 
-renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.domElement.className = "webgl-canvas";
 document.body.appendChild(renderer.domElement);
+
+function updateCameraProjection() {
+  const width = window.innerWidth || 1;
+  const height = window.innerHeight || 1;
+  const aspect = width / height;
+
+  camera.aspect = aspect;
+  camera.fov =
+    aspect < 1
+      ? THREE.MathUtils.clamp(45 / Math.pow(aspect, 0.45), 45, 72)
+      : 45;
+  camera.updateProjectionMatrix();
+
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(width, height);
+}
+
+updateCameraProjection();
 
 function updateCamera() {
   const radius = state.camera.radius;
@@ -311,6 +385,11 @@ initUI({
     setSoundEnabled(true);
   },
 
+  // CAMERA
+  onCameraToggle: () => {
+    toggleCamera();
+  },
+
   // DONE
   onDone: doneAction,
 
@@ -346,66 +425,68 @@ setPatternSelectCallback((patternIndex) => {
   }
 });
 
-// HAND SETUP
+// POINTER / TOUCH SCULPTING, PAINTING, STAMPING, ORBIT
+let pointerSculptUntil = 0;
+
+initPointerInput({
+  canvas: renderer.domElement,
+  camera,
+  pot,
+  geometry,
+  targetFinger,
+  finger,
+  onSculptDelta: (radiusDelta, heightDelta) => {
+    if (state.room !== ROOM_STATE.SCULPT_ROOM) return;
+    deformClay(geometry, clayPositions, radiusDelta, heightDelta, 0.035);
+    const strength = THREE.MathUtils.clamp(
+      (Math.abs(radiusDelta) + Math.abs(heightDelta)) * 18,
+      0.15,
+      1,
+    );
+    updateSculptSound(strength);
+    pointerSculptUntil = performance.now() + 120;
+  },
+});
+
+// HAND SETUP (with automatic Touch/Pointer fallback if camera is unavailable)
 async function setup() {
-  let attempt = 0;
+  const hasMediaDevices = Boolean(
+    navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === "function",
+  );
+  state.input.cameraAvailable = hasMediaDevices;
 
-  while (true) {
-    attempt++;
-
+  if (hasMediaDevices) {
     try {
-      setLoadingStatus(
-        `Starting camera... (attempt ${attempt})`
-      );
-
+      setLoadingStatus("Starting camera...");
       await startCamera();
 
-      setLoadingStatus(
-        `Loading hand tracking... (attempt ${attempt})`
-      );
-
+      setLoadingStatus("Loading hand tracking...");
       await initHand();
-
-      setLoadingStatus(
-        "Initializing audio..."
-      );
-
-      initSound();
-
-      setLoadingStatus(
-        "Preparing scene..."
-      );
-
-      await new Promise(requestAnimationFrame);
-
-      setLoadingStatus("Ready!");
-
-      await sleep(500);
-
-      hideLoadingScreen();
-
-      // START APP ONLY AFTER EVERYTHING IS READY
-      animate();
-
-      console.log("Application ready");
-
-      break;
-
+      handInitialized = true;
     } catch (error) {
-      console.error(
-        `Setup failed (attempt ${attempt}):`,
-        error
-      );
-
-      setLoadingStatus(
-        `Setup failed. Retrying in ${
-          RETRY_DELAY / 1000
-        }s...`
-      );
-
-      await sleep(RETRY_DELAY);
+      console.warn("Hand tracking unavailable, using touch/pointer mode:", error);
+      stopCamera();
+      setLoadingStatus("Camera unavailable — using Touch / Mouse mode");
     }
+  } else {
+    state.input.cameraActive = false;
+    setDebugCameraVisible(false);
+    setCameraButtonState(false, false);
+    setLoadingStatus("Starting in Touch / Mouse mode...");
   }
+
+  setLoadingStatus("Initializing audio...");
+  initSound();
+
+  setLoadingStatus("Preparing scene...");
+  await new Promise(requestAnimationFrame);
+
+  setLoadingStatus("Ready!");
+  await sleep(350);
+
+  hideLoadingScreen();
+  animate();
+  console.log("Application ready");
 }
 
 initDebug();
@@ -478,7 +559,8 @@ if (sunflowerCenter) {
 }
 
 // CLAY UPDATE
-function updateClay() {  const radiusInput = Math.abs(state.sculpt.targetRadiusChange);
+function updateClay() {
+  const radiusInput = Math.abs(state.sculpt.targetRadiusChange);
   const heightInput = Math.abs(state.sculpt.targetHeightChange);
   const inputStrength = THREE.MathUtils.clamp(
     (radiusInput + heightInput) / (SCULPT.MAX_FORCE * 2),
@@ -493,7 +575,7 @@ function updateClay() {  const radiusInput = Math.abs(state.sculpt.targetRadiusC
       state.sculpt.targetHeightChange,
     );
     updateSculptSound(inputStrength);
-  } else {
+  } else if (performance.now() > pointerSculptUntil) {
     stopSculptSound();
   }
   state.sculpt.targetRadiusChange = 0;
@@ -510,6 +592,19 @@ const MEASURE_UPDATE_INTERVAL = 5000; // update measurements ~every 5s to cut la
 // and draw rooms have a static pot, so freeze the maps after one final update.
 let shadowRoom = null;
 
+function getRoomHudLabel(room) {
+  switch (room) {
+    case ROOM_STATE.SCULPT_ROOM:
+      return "Sculpt Room";
+    case ROOM_STATE.PAINT_ROOM:
+      return "Paint Room";
+    case ROOM_STATE.DRAW_ROOM:
+      return "Draw Room";
+    default:
+      return "Pottery Studio";
+  }
+}
+
 function animate() {
   requestAnimationFrame(animate);
 
@@ -520,7 +615,14 @@ function animate() {
   }
 
   const video = getDebugVideo();
-  const hand = detectHand(video, performance.now());
+  const canDetectHand =
+    state.input.cameraActive &&
+    handInitialized &&
+    !state.input.pointerActive &&
+    video &&
+    video.readyState >= 2;
+  const hand = canDetectHand ? detectHand(video, performance.now()) : null;
+
   if (hand && hand.length >= 21) {
     // DEBUG HAND
     drawHand(hand);
@@ -536,11 +638,23 @@ function animate() {
     });
 
     finger.position.lerp(targetFinger, 0.2);
-  } else {
+  } else if (!state.input.pointerActive) {
     state.sculpt.lastHeightY = null;
     state.sculpt.pinchActive = false;
-    updateGestureHUD("No Gesture", "Waiting...", "Sculpt Room", "activity");
-    stopSculptSound();
+    if (!state.input.cameraActive) {
+      finger.visible = false;
+    } else {
+      clearDebugHand();
+    }
+    updateGestureHUD(
+      state.input.cameraActive ? "No Gesture" : "Touch Mode",
+      state.input.cameraActive ? "Waiting..." : "Drag pot or orbit",
+      getRoomHudLabel(state.room),
+      state.input.cameraActive ? "activity" : "smartphone",
+    );
+    if (performance.now() > pointerSculptUntil) {
+      stopSculptSound();
+    }
   }
 
   // COLOR LOCK TIMER UPDATE
@@ -622,8 +736,7 @@ function animate() {
 
 
 // RESIZE
-window.addEventListener("resize", () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
+window.addEventListener("resize", updateCameraProjection);
+window.addEventListener("orientationchange", () => {
+  setTimeout(updateCameraProjection, 100);
 });

@@ -186,6 +186,8 @@ export function saveServerPlugin() {
         background: #1a1510;
         color: #fff8dc;
         min-height: 100vh;
+        min-height: 100dvh;
+        overscroll-behavior: none;
         display: flex;
         flex-direction: column;
         align-items: center;
@@ -246,7 +248,7 @@ export function saveServerPlugin() {
     <h1>Your clay pot</h1>
     <div class="viewer">
       <canvas id="viewer-canvas"></canvas>
-      <div class="viewer-hint">Drag to rotate · scroll to zoom</div>
+      <div class="viewer-hint">Drag to rotate · pinch/scroll to zoom</div>
     </div>
     <div class="actions">
       <button class="download" id="dl-glb" type="button">Download 3D model (GLB)</button>

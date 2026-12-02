@@ -1,10 +1,11 @@
 /* Dark, modern typography and overlay layer */
 #ui-overlay {
-  position: absolute;
+  position: fixed;
   top: 0;
   left: 0;
   width: 100vw;
   height: 100vh;
+  height: 100dvh;
   pointer-events: none;
   z-index: 100;
   display: flex;
@@ -19,6 +20,7 @@
 
 /* Grouping Top-Left HUD elements */
 .hud-left-group {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -570,14 +572,19 @@
 
 .measure-readout {
   position: fixed;
-  bottom: 264px; /* above the ~240px-tall webcam preview + bottom margin */
+  bottom: 16px;
   right: 12px;
-  z-index: 150;
+  z-index: 90;
   display: flex;
   flex-direction: column;
   align-items: stretch;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica,
     Arial, sans-serif;
+  transition: bottom 0.2s ease;
+}
+
+body.has-debug-cam .measure-readout {
+  bottom: 264px; /* above the ~240px-tall webcam preview + bottom margin */
 }
 
 .measure-chip {
@@ -801,4 +808,278 @@
 .reset-confirm-btn.ok:hover {
   background: #c8723d;
   box-shadow: 0 6px 20px rgba(181, 101, 53, 0.4);
+}
+
+/* =========================
+   Bottom Touch Sculpt Toolbar
+   ========================= */
+
+.touch-toolbar {
+  position: fixed;
+  left: 50%;
+  bottom: calc(20px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+  border-radius: 16px;
+  background: rgba(18, 18, 20, 0.78);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+  pointer-events: auto;
+  z-index: 110;
+}
+
+.touch-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 14px;
+  border: 1px solid transparent;
+  border-radius: 11px;
+  background: transparent;
+  color: #d1d5db;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  white-space: nowrap;
+}
+
+.touch-tool-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+.touch-tool-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+
+.touch-tool-btn.active {
+  background: #b56535;
+  border-color: #d87c46;
+  color: #ffffff;
+  box-shadow: 0 4px 14px rgba(181, 101, 53, 0.35);
+}
+
+/* =========================
+   Mobile Responsive HUD
+   ========================= */
+
+@media (max-width: 768px) {
+  #ui-overlay {
+    padding: calc(10px + env(safe-area-inset-top))
+      calc(12px + env(safe-area-inset-right))
+      calc(12px + env(safe-area-inset-bottom))
+      calc(12px + env(safe-area-inset-left));
+    flex-wrap: nowrap;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .hud-left-group {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .hud-card {
+    padding: 7px 10px;
+    gap: 7px;
+    border-radius: 10px;
+    max-width: 100%;
+    overflow: hidden;
+    box-sizing: border-box;
+  }
+
+  .hud-icon {
+    display: none;
+  }
+
+  .gesture-info {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .gesture-name {
+    font-size: 12px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .gesture-mode {
+    font-size: 10.5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .gesture-room {
+    display: none;
+  }
+
+  .gesture-widget-icons {
+    margin-left: 2px;
+    padding-left: 7px;
+    gap: 5px;
+  }
+
+  .hud-icon-btn {
+    width: 30px;
+    height: 30px;
+    font-size: 14px;
+  }
+
+  .hud-controls {
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .hud-btn {
+    padding: 8px 11px;
+    font-size: 12px;
+    gap: 5px;
+    border-radius: 10px;
+    min-height: 36px;
+  }
+
+  .icon-only {
+    width: 36px;
+    min-width: 36px;
+    height: 36px;
+  }
+
+  .hud-menu-toggle {
+    height: 36px;
+  }
+
+  .hud-dropdown {
+    position: fixed;
+    top: calc(60px + env(safe-area-inset-top));
+    left: 12px;
+    right: 12px;
+    width: auto;
+    max-height: 60vh;
+    overflow-y: auto;
+    z-index: 300;
+  }
+
+  .hud-menu {
+    max-width: calc(100vw - 24px);
+    z-index: 300;
+  }
+
+  /* Place measurement readout below top HUD on mobile so it avoids bottom docks */
+  .measure-readout,
+  body.has-debug-cam .measure-readout {
+    top: calc(60px + env(safe-area-inset-top));
+    bottom: auto;
+    right: 12px;
+  }
+
+  .measure-chip {
+    padding: 7px 12px;
+    gap: 7px;
+    border-radius: 10px;
+  }
+
+  .measure-chip-label {
+    font-size: 10px;
+  }
+
+  .measure-chip-value {
+    font-size: 12.5px;
+  }
+
+  .measure-dropup {
+    top: calc(100% + 8px);
+    bottom: auto;
+    min-width: 210px;
+  }
+
+  .color-lock-timer,
+  .thumbs-up-timer {
+    bottom: calc(92px + env(safe-area-inset-bottom));
+    width: 64px;
+    height: 64px;
+  }
+
+  .timer-text,
+  .thumbs-up-timer-text {
+    font-size: 19px;
+  }
+
+  .gesture-test-panel {
+    padding: 16px;
+    width: calc(100vw - 24px);
+    max-height: 88dvh;
+  }
+
+  .gesture-results {
+    grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+    gap: 8px;
+  }
+
+  .gesture-result-card {
+    padding: 10px;
+  }
+
+  .touch-toolbar {
+    bottom: calc(14px + env(safe-area-inset-bottom));
+    max-width: calc(100vw - 24px);
+  }
+
+  .touch-tool-btn {
+    padding: 9px 12px;
+    font-size: 12.5px;
+  }
+}
+
+@media (max-width: 480px) {
+  .hud-card {
+    padding: 6px 8px;
+    gap: 5px;
+  }
+
+  .hud-dot {
+    display: none;
+  }
+
+  .hud-icon-btn {
+    width: 28px;
+    height: 28px;
+  }
+
+  .hud-controls {
+    gap: 5px;
+  }
+
+  .hud-btn {
+    padding: 7px 8px;
+    font-size: 11.5px;
+    min-height: 34px;
+  }
+
+  .icon-only,
+  .hud-menu-toggle {
+    width: 34px;
+    min-width: 34px;
+    height: 34px;
+  }
+
+  #btn-undo {
+    width: 34px;
+    min-width: 34px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  #btn-undo span {
+    display: none;
+  }
 }

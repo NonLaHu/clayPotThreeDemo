@@ -257,6 +257,36 @@
   stroke: #e8935a;
 }
 
+@media (max-width: 480px) {
+  .save-export-card {
+    width: calc(100vw - 24px);
+    padding: 24px 18px;
+    max-height: 90dvh;
+    overflow-y: auto;
+  }
+
+  .save-export-title {
+    font-size: 22px;
+  }
+
+  .save-export-qr {
+    width: min(210px, 58vw);
+    height: min(210px, 58vw);
+  }
+
+  .export-choice-btns {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .export-choice-btn {
+    flex: 1 1 110px;
+    white-space: normal;
+    padding: 14px 10px;
+    font-size: 13px;
+  }
+}
+
 /* Hide everything when printing from the booth */
 
 @media print {

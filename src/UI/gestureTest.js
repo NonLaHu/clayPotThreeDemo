@@ -37,7 +37,7 @@ function createGestureTestOverlay() {
       </div>
       
       <div class="video-wrapper">
-        <video id="gesture-test-video" autoplay playsinline></video>
+        <video id="gesture-test-video" autoplay playsinline muted></video>
         <canvas id="gesture-test-canvas"></canvas>
         <div class="test-status" id="test-status">Initializing...</div>
       </div>
@@ -135,10 +135,19 @@ async function setupCamera() {
   video = document.getElementById("gesture-test-video");
   canvas = document.getElementById("gesture-test-canvas");
   ctx = canvas.getContext("2d");
-  
+
+  if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== "function") {
+    throw new Error("Camera requires HTTPS or localhost.");
+  }
+
   try {
     const stream = await navigator.mediaDevices.getUserMedia({
-      video: { width: 640, height: 480 }
+      video: {
+        facingMode: "user",
+        width: { ideal: 640 },
+        height: { ideal: 480 },
+      },
+      audio: false,
     });
     video.srcObject = stream;
     
@@ -213,11 +222,14 @@ export async function openGestureTest() {
   try {
     await setupCamera();
     await initHandLandmarker();
-    video.play();
+    await video.play();
     detectHands();
   } catch (error) {
     console.error("Failed to start gesture test:", error);
-    closeGestureTest();
+    const status = document.getElementById("test-status");
+    if (status) {
+      status.textContent = error?.message || "Camera unavailable";
+    }
   }
 }
 

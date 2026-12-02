@@ -141,7 +141,7 @@ function createStampHighlight(scene, pot) {
   );
 }
 
-function updateStampHighlight(
+export function updateStampHighlight(
   hit,
   pot
 ) {
@@ -185,6 +185,12 @@ function updateStampHighlight(
   );
 
   stampHighlight.visible = true;
+}
+
+export function hideStampHighlight() {
+  if (stampHighlight) {
+    stampHighlight.visible = false;
+  }
 }
 
 function savePaintState() {
@@ -520,7 +526,7 @@ function setSelectedPattern(index) {
 // ==========================================================
 // STAMP
 // ==========================================================
-function stampPattern(hit, pot) {
+export function stampPattern(hit, pot) {
   if (
     !selectedPattern ||
     !patternTexture ||

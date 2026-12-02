@@ -91,12 +91,17 @@ export async function renderSceneFrame(renderer, scene, camera) {
   });
 
   try {
+    // Shadow maps are frozen in the static paint/draw rooms; refresh them so
+    // the capture uses the poster-only object visibility.
+    renderer.shadowMap.needsUpdate = true;
     return await renderSceneFramePixels(renderer, scene, camera);
   } finally {
     for (const obj of hidden) {
       obj.visible = true;
     }
     scene.background = previousBackground;
+    // Refresh once more with normal visibility for the next live frame.
+    renderer.shadowMap.needsUpdate = true;
   }
 }
 

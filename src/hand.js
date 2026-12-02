@@ -53,9 +53,21 @@ export async function initHand() {
   }
 }
 
+let lastVideoTime = -1;
+let lastHand = null;
+
 export function detectHand(video, time) {
-  if (!handLandmarker)
+  if (!handLandmarker || !video)
     return null;
+
+  // MediaPipe only needs to run when the camera produced a new frame. At
+  // 60 Hz rendering with a 30 fps camera this avoids running inference twice
+  // on the same frame; the last landmarks are reused in between.
+  if (video.currentTime === lastVideoTime) {
+    return lastHand;
+  }
+
+  lastVideoTime = video.currentTime;
 
   const result =
     handLandmarker.detectForVideo(
@@ -63,9 +75,10 @@ export function detectHand(video, time) {
       time
     );
 
-  if (result.landmarks.length > 0) {
-    return result.landmarks[0];
-  }
+  lastHand =
+    result.landmarks.length > 0
+      ? result.landmarks[0]
+      : null;
 
-  return null;
+  return lastHand;
 }

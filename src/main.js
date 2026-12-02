@@ -7,7 +7,7 @@ import { initHand, detectHand } from "./hand.js";
 
 
 import {
-  selectPattern, initDraw, getPatternState, restorePatternState
+  selectPattern, initDraw, getPatternState, restorePatternState, undoPaint
 } from "./draw/drawController.js";
 
 import {
@@ -146,10 +146,14 @@ camera.lookAt(0, 1, 0);
 
 
 // RENDERER
+// preserveDrawingBuffer is intentionally off: every capture path renders to
+// an offscreen render target (see save/poster.js), never reads the live
+// canvas, so keeping the drawing buffer would only cost GPU time.
 const renderer = new THREE.WebGLRenderer({
   antialias: true,
-  preserveDrawingBuffer: true,
   alpha: true,
+  stencil: false,
+  powerPreference: "high-performance",
 });
 
 renderer.setSize(window.innerWidth, window.innerHeight);
@@ -212,6 +216,10 @@ const saveFlow = createSaveFlow({
     for (let i = 0; i < pos.count * 3; i++) {
       clayPositions[i] = pos.array[i];
     }
+
+    // The pot shape changed; refresh shadows even in rooms where the
+    // shadow maps are otherwise frozen.
+    renderer.shadowMap.needsUpdate = true;
 
     // Restore the stamped pattern layer (if the save included one).
     if (save.patterns) {
@@ -308,9 +316,7 @@ initUI({
 
   // UNDO
   onUndo: () => {
-    import("./draw/drawController.js").then(({ undoPaint }) => {
-      undoPaint();
-    });
+    undoPaint();
   },
 
   // 3D VIEWER
@@ -500,8 +506,19 @@ function updateClay() {  const radiusInput = Math.abs(state.sculpt.targetRadiusC
 let lastMeasureUpdate = 0;
 const MEASURE_UPDATE_INTERVAL = 5000; // update measurements ~every 5s to cut lag
 
+// Shadow maps only need to refresh while the pottery wheel spins. The paint
+// and draw rooms have a static pot, so freeze the maps after one final update.
+let shadowRoom = null;
+
 function animate() {
   requestAnimationFrame(animate);
+
+  if (state.room !== shadowRoom) {
+    shadowRoom = state.room;
+    renderer.shadowMap.autoUpdate = state.room === ROOM_STATE.SCULPT_ROOM;
+    renderer.shadowMap.needsUpdate = true;
+  }
+
   const video = getDebugVideo();
   const hand = detectHand(video, performance.now());
   if (hand && hand.length >= 21) {

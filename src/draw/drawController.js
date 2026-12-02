@@ -63,6 +63,46 @@ let pickerRotationAccumulator = 0;
 
 const PICKER_STEP_ANGLE = 25;
 
+// The pot is static in the draw room, so its world bounds only need to be
+// recomputed when the geometry or its rotation actually changes.
+const potBounds = new THREE.Box3();
+const potCenter = new THREE.Vector3();
+let potBoundsVersion = -1;
+let potBoundsRotation = NaN;
+let potHeightCache = 0;
+let potRadiusCache = 0;
+
+function updatePotBoundsCache(pot) {
+  const position = pot.geometry?.attributes?.position;
+  const version = position ? position.version : -1;
+
+  if (
+    version === potBoundsVersion &&
+    pot.rotation.y === potBoundsRotation
+  ) {
+    return;
+  }
+
+  // The geometry's own bounding box is stale after vertex deformation.
+  pot.geometry.computeBoundingBox();
+  pot.updateWorldMatrix(true, false);
+
+  potBounds
+    .copy(pot.geometry.boundingBox)
+    .applyMatrix4(pot.matrixWorld);
+
+  potBounds.getCenter(potCenter);
+
+  potHeightCache = potBounds.max.y - potBounds.min.y;
+  potRadiusCache = Math.max(
+    potBounds.max.x - potCenter.x,
+    potBounds.max.z - potCenter.z,
+  );
+
+  potBoundsVersion = version;
+  potBoundsRotation = pot.rotation.y;
+}
+
 function createStampHighlight(scene, pot) {
   if (stampHighlight) {
     return;
@@ -109,18 +149,7 @@ function updateStampHighlight(
     return;
   }
 
-  // ----------------------------------------------------------
-  // Pattern height
-  // ----------------------------------------------------------
-
-  const potBox =
-    new THREE.Box3().setFromObject(
-      pot
-    );
-
-  const potHeight =
-    potBox.max.y -
-    potBox.min.y;
+  updatePotBoundsCache(pot);
 
   const stampHeight =
     selectedPattern?.height ?? 0.10;
@@ -133,28 +162,13 @@ function updateStampHighlight(
     hit.point.y;
 
   // ----------------------------------------------------------
-  // Pot radius
-  // ----------------------------------------------------------
-
-  const center =
-    potBox.getCenter(
-      new THREE.Vector3()
-    );
-
-  const radius =
-    Math.max(
-      potBox.max.x - center.x,
-      potBox.max.z - center.z
-    );
-
-  // ----------------------------------------------------------
   // Position
   // ----------------------------------------------------------
 
   stampHighlight.position.set(
-    center.x,
+    potCenter.x,
     centerY,
-    center.z
+    potCenter.z
   );
 
   // ----------------------------------------------------------
@@ -165,9 +179,9 @@ function updateStampHighlight(
   // ----------------------------------------------------------
 
   stampHighlight.scale.set(
-    radius * 1.01,
+    potRadiusCache * 1.01,
     stampHeight,
-    radius * 1.01
+    potRadiusCache * 1.01
   );
 
   stampHighlight.visible = true;
@@ -523,10 +537,9 @@ function stampPattern(hit, pot) {
   const canvasWidth = paintCanvas.width;
   const canvasHeight = paintCanvas.height;
 
-  const potBox = new THREE.Box3().setFromObject(pot);
+  updatePotBoundsCache(pot);
 
-  const potHeight =
-    potBox.max.y - potBox.min.y;
+  const potHeight = potHeightCache;
 
   const stampHeight =
     selectedPattern.height ?? 0.10;

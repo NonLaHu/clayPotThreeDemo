@@ -8,6 +8,11 @@ import {
   mouse
 } from "../core/constants.js";
 
+// Reused across frames: raycasting happens every frame, so cloning vectors
+// here would create avoidable garbage.
+const sculptPoint = new THREE.Vector3();
+const sculptNormal = new THREE.Vector3();
+
 export function updateSculptHandInput({  
     hand,
     camera,
@@ -143,15 +148,15 @@ state.camera.targetVerticalAngle =
 
   const hit = raycaster.intersectObject(pot);
   if (hit.length) {
-    state.sculpt.point = hit[0].point.clone();
+    state.sculpt.point = sculptPoint.copy(hit[0].point);
 
-    const normal = hit[0].face.normal.clone();
-
-    normal.transformDirection(pot.matrixWorld);
+    sculptNormal
+      .copy(hit[0].face.normal)
+      .transformDirection(pot.matrixWorld);
 
     targetFinger.copy(hit[0].point);
 
-    targetFinger.addScaledVector(normal, 0.03);
+    targetFinger.addScaledVector(sculptNormal, 0.03);
   } else {
     state.sculpt.point = null;
   }

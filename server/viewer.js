@@ -9,7 +9,13 @@ const CYLINDER_RADIUS = 0.7;
 const dataEl = document.getElementById("save-data");
 const save = JSON.parse(dataEl.textContent);
 const canvas = document.getElementById("viewer-canvas");
-const renderer = new THREE.WebGLRenderer({ antialias: true, canvas, alpha: true });
+const renderer = new THREE.WebGLRenderer({
+  antialias: true,
+  canvas,
+  alpha: true,
+  stencil: false,
+  powerPreference: "high-performance",
+});
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 
 const scene = new THREE.Scene();
@@ -182,6 +188,7 @@ function pointerMove(e) {
   py = e.clientY;
   yaw -= dx * 0.005;
   pitch = Math.max(pitchMin, Math.min(pitchMax, pitch + dy * 0.005));
+  requestRender();
 }
 function pointerUp() {
   dragging = false;
@@ -189,12 +196,29 @@ function pointerUp() {
 function wheel(e) {
   e.preventDefault();
   radius = Math.max(radiusMin, Math.min(radiusMax, radius + e.deltaY * 0.001));
+  requestRender();
 }
 
 canvas.addEventListener("pointerdown", pointerDown);
 window.addEventListener("pointermove", pointerMove);
 window.addEventListener("pointerup", pointerUp);
 canvas.addEventListener("wheel", wheel, { passive: false });
+
+// The scene only changes when the user orbits/zooms or the canvas resizes, so
+// render on demand instead of running a continuous animation loop.
+let renderQueued = false;
+
+function requestRender() {
+  if (renderQueued) return;
+
+  renderQueued = true;
+
+  requestAnimationFrame(() => {
+    renderQueued = false;
+    updateCamera();
+    renderer.render(scene, camera);
+  });
+}
 
 function resize() {
   const rect = canvas.getBoundingClientRect();
@@ -203,14 +227,13 @@ function resize() {
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
+  requestRender();
 }
-window.addEventListener("resize", resize);
 
-function animate() {
-  resize();
-  updateCamera();
-  renderer.render(scene, camera);
-  requestAnimationFrame(animate);
+if (typeof ResizeObserver !== "undefined") {
+  new ResizeObserver(resize).observe(canvas);
+} else {
+  window.addEventListener("resize", resize);
 }
 
 async function downloadGLB() {
@@ -233,6 +256,9 @@ window.addEventListener("load", () => {
     downloadGLB().catch((err) => console.error(err));
   });
   loadPot()
-    .then(() => animate())
+    .then(() => {
+      resize();
+      requestRender();
+    })
     .catch((err) => console.error("viewer failed:", err));
 });

@@ -27,6 +27,11 @@ let sculptSource;
 let sculptGain;
 let sculptFilter;
 
+// Guards so the animation loop does not schedule redundant audio automation
+// events every frame (once per frame while idle/when values are unchanged).
+let lastWheelSpeed = null;
+let sculptSoundActive = false;
+
 
 // =====================================================
 // INITIALIZE
@@ -234,6 +239,9 @@ export function setSoundEnabled(enabled) {
     0.03,
   );
 
+  // Force the next wheel update to re-apply its params after re-enabling.
+  lastWheelSpeed = null;
+
   console.log(
     "Sound:",
     enabled
@@ -265,6 +273,14 @@ export function updateWheelSound(
       0,
       Math.min(speed, 2),
     );
+
+  // In the paint/draw rooms the wheel is stopped, so this would otherwise
+  // schedule the same automation every frame.
+  if (normalized === lastWheelSpeed) {
+    return;
+  }
+
+  lastWheelSpeed = normalized;
 
   // Frequency follows wheel speed
 
@@ -354,6 +370,8 @@ export function updateSculptSound(
       now,
       0.025,
     );
+
+  sculptSoundActive = true;
 }
 
 
@@ -362,9 +380,11 @@ export function updateSculptSound(
 // =====================================================
 
 export function stopSculptSound() {
-  if (!initialized) {
+  if (!initialized || !sculptSoundActive) {
     return;
   }
+
+  sculptSoundActive = false;
 
   sculptGain.gain.setTargetAtTime(
     0,

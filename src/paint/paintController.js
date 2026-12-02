@@ -71,44 +71,55 @@ function selectColorFromAngle(angle) {
 
 
 // PAINT CLAY — HORIZONTAL RING
+const paintTargetColor = new THREE.Color();
+const paintCurrentColor = new THREE.Color();
+
 function paintHorizontalRing(centerY,geometry) {
   const colors = geometry.attributes.color;
   const positions = geometry.attributes.position;
   const clampedY = THREE.MathUtils.clamp(centerY, 0, CLAY_POT.INITIAL_HEIGHT);
+
+  // Constant for every vertex; hoisted out of the hot loop.
+  const rowHeight = CLAY_POT.INITIAL_HEIGHT / 40;
+  const brushHeight = rowHeight * PAINT.RING_WIDTH;
+
+  // One Color instance reused for every vertex instead of thousands of
+  // allocations per painted frame.
+  paintTargetColor.set(state.paint.selectedColor);
+
   for (let i = 0; i < positions.count; i++) {
     const vertexY = positions.getY(i);
     const distance = Math.abs(vertexY - clampedY);
-    const rowHeight = CLAY_POT.INITIAL_HEIGHT / 40;
-    const brushHeight = rowHeight * PAINT.RING_WIDTH;
     if (distance > brushHeight) {
       continue;
     }
     const strength = 1 - distance / brushHeight;
-    const target = new THREE.Color(state.paint.selectedColor);
-    const current = new THREE.Color();
-    current.fromBufferAttribute(colors, i);
-    current.lerp(target, strength * 0.35);
-    colors.setXYZ(i, current.r, current.g, current.b);
+    paintCurrentColor.fromBufferAttribute(colors, i);
+    paintCurrentColor.lerp(paintTargetColor, strength * 0.35);
+    colors.setXYZ(
+      i,
+      paintCurrentColor.r,
+      paintCurrentColor.g,
+      paintCurrentColor.b,
+    );
   }
   colors.needsUpdate = true;
 }
 
-function updateFingerPointer(index,camera,pot,targetFinger,finger) {
-  mouse.x = 1 - index.x * 2;
-  mouse.y = 1 - index.y * 2;
-  raycaster.setFromCamera(mouse, camera);
-  const hit = raycaster.intersectObject(pot);
-  if (hit.length) {
-    state.sculpt.point = hit[0].point.clone();
-    const normal = hit[0].face.normal.clone();
-    normal.transformDirection(pot.matrixWorld);
-    targetFinger.copy(hit[0].point);
-    targetFinger.addScaledVector(normal, 0.03);
-    finger.visible = true;
-  } else {
-    state.sculpt.point = null;
-    finger.visible = false;
-  }
+const paintPoint = new THREE.Vector3();
+const paintNormal = new THREE.Vector3();
+
+// Reuses the hit already produced by the caller instead of raycasting twice.
+function updateFingerPointer(hit, pot, targetFinger, finger) {
+  state.sculpt.point = paintPoint.copy(hit.point);
+
+  paintNormal
+    .copy(hit.face.normal)
+    .transformDirection(pot.matrixWorld);
+
+  targetFinger.copy(hit.point);
+  targetFinger.addScaledVector(paintNormal, 0.03);
+  finger.visible = true;
 }
 
 function updatePaintHighlight(y) {
@@ -191,7 +202,7 @@ export function updatePaintingHandInput({
       "Spider-Man",
       `Color Selection ${Math.round(angle)}°`,
       "Paint Room",
-      "palette",
+      "droplet",
     );
 
     // 1. Hide the painting indicators so they don't freeze on screen
@@ -305,7 +316,7 @@ state.camera.targetVerticalAngle =
   // ==========================================================
 
   if (pinch > 0.5 && !openPalm) {
-    updateGestureHUD("Pinch", "Painting", "Paint Room", "paintbrush");
+    updateGestureHUD("Pinch", "Painting", "Paint Room", "pen-tool");
     paintHorizontalRing(paintY,geometry);
   }
 
@@ -313,5 +324,5 @@ state.camera.targetVerticalAngle =
   // FINGER POINTER
   // ==========================================================
 
-  updateFingerPointer(index,camera,pot,targetFinger,finger);
+  updateFingerPointer(hit[0], pot, targetFinger, finger);
 }

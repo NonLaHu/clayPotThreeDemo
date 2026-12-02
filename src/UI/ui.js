@@ -579,16 +579,50 @@ export function initUI({
 // Gesture HUD
 // =========================
 
+// Cached on first use: updateGestureHUD runs on every animation frame while a
+// hand is detected, and re-querying the DOM each time is unnecessary.
+let hudElements = null;
+
+function getHudElements() {
+  if (!hudElements) {
+    const gestureNameEl = document.getElementById("gesture-name");
+
+    if (!gestureNameEl) {
+      return null;
+    }
+
+    hudElements = {
+      gestureNameEl,
+      gestureModeEl: document.getElementById("gesture-mode"),
+      gestureRoomEl: document.getElementById("gesture-room"),
+      iconEl: document.getElementById("hud-status-icon"),
+    };
+  }
+
+  return hudElements;
+}
+
 export function updateGestureHUD(
   gestureName = "No Gesture",
   mode = "Waiting...",
   room = "Sculpt Room",
   iconName = "activity",
 ) {
-  const gestureNameEl = document.getElementById("gesture-name");
-  const gestureModeEl = document.getElementById("gesture-mode");
-  const gestureRoomEl = document.getElementById("gesture-room");
-  const iconEl = document.getElementById("hud-status-icon");
+  const hud = getHudElements();
+
+  if (!hud) {
+    return;
+  }
+
+  const { gestureNameEl, gestureModeEl, gestureRoomEl } = hud;
+
+  // Other UI code calls feather.replace() too, which can swap the icon node.
+  let { iconEl } = hud;
+
+  if (iconEl && !iconEl.isConnected) {
+    iconEl = document.getElementById("hud-status-icon");
+    hud.iconEl = iconEl;
+  }
 
   if (gestureNameEl && gestureNameEl.textContent !== gestureName) {
     gestureNameEl.textContent = gestureName;
@@ -607,6 +641,8 @@ export function updateGestureHUD(
     iconEl.setAttribute("data-feather", iconName);
     if (window.feather) {
       window.feather.replace();
+      // feather.replace() swaps the <i> for an <svg>; keep the cache valid.
+      hud.iconEl = document.getElementById("hud-status-icon");
     }
   }
 }
@@ -833,6 +869,25 @@ export function updateStageUI() {
 // Color Lock Timer UI
 // =========================
 
+const TIMER_CIRCUMFERENCE = 2 * Math.PI * 45;
+
+let colorLockTimerElements = null;
+
+function getColorLockTimerElements() {
+  if (!colorLockTimerElements) {
+    const root = document.getElementById("color-lock-timer");
+    if (!root) return null;
+
+    colorLockTimerElements = {
+      root,
+      progressCircle: root.querySelector(".timer-progress"),
+      timerText: root.querySelector(".timer-text"),
+    };
+  }
+
+  return colorLockTimerElements;
+}
+
 export function createColorLockTimer() {
   if (document.getElementById("color-lock-timer")) return;
 
@@ -849,43 +904,66 @@ export function createColorLockTimer() {
   `;
   
   document.body.appendChild(timerContainer);
+  colorLockTimerElements = null;
 }
 
 export function showColorLockTimer() {
-  const timer = document.getElementById("color-lock-timer");
-  if (timer) {
-    timer.style.display = "flex";
+  const timer = getColorLockTimerElements();
+  if (timer && timer.root.style.display !== "flex") {
+    timer.root.style.display = "flex";
   }
 }
 
 export function hideColorLockTimer() {
-  const timer = document.getElementById("color-lock-timer");
-  if (timer) {
-    timer.style.display = "none";
+  const timer = getColorLockTimerElements();
+  if (timer && timer.root.style.display !== "none") {
+    timer.root.style.display = "none";
   }
 }
 
 export function updateColorLockTimer(progress) {
-  const timer = document.getElementById("color-lock-timer");
+  const timer = getColorLockTimerElements();
   if (!timer) return;
-  
-  const progressCircle = timer.querySelector(".timer-progress");
-  const timerText = timer.querySelector(".timer-text");
-  
+
+  const { progressCircle, timerText } = timer;
+
   // Update circular progress (stroke-dasharray: circumference, stroke-dashoffset)
-  const circumference = 2 * Math.PI * 45;
-  const offset = circumference * (1 - progress);
-  progressCircle.style.strokeDashoffset = offset;
-  
+  if (progressCircle) {
+    const offset = TIMER_CIRCUMFERENCE * (1 - progress);
+    progressCircle.style.strokeDashoffset = offset;
+  }
+
   // Update countdown text using actual duration from state
-  const durationSeconds = state.paint.colorLockDuration / 1000;
-  const remainingSeconds = Math.ceil(durationSeconds * (1 - progress));
-  timerText.textContent = remainingSeconds;
+  if (timerText) {
+    const durationSeconds = state.paint.colorLockDuration / 1000;
+    const remainingSeconds = Math.ceil(durationSeconds * (1 - progress));
+
+    if (timerText.textContent !== String(remainingSeconds)) {
+      timerText.textContent = remainingSeconds;
+    }
+  }
 }
 
 // =========================
 // Thumbs Up Timer UI
 // =========================
+
+let thumbsUpTimerElements = null;
+
+function getThumbsUpTimerElements() {
+  if (!thumbsUpTimerElements) {
+    const root = document.getElementById("thumbs-up-timer");
+    if (!root) return null;
+
+    thumbsUpTimerElements = {
+      root,
+      progressCircle: root.querySelector(".thumbs-up-timer-progress"),
+      timerText: root.querySelector(".thumbs-up-timer-text"),
+    };
+  }
+
+  return thumbsUpTimerElements;
+}
 
 export function createThumbsUpTimer() {
   if (document.getElementById("thumbs-up-timer")) return;
@@ -903,38 +981,44 @@ export function createThumbsUpTimer() {
   `;
   
   document.body.appendChild(timerContainer);
+  thumbsUpTimerElements = null;
 }
 
 export function showThumbsUpTimer() {
-  const timer = document.getElementById("thumbs-up-timer");
-  if (timer) {
-    timer.style.display = "flex";
+  const timer = getThumbsUpTimerElements();
+  if (timer && timer.root.style.display !== "flex") {
+    timer.root.style.display = "flex";
   }
 }
 
 export function hideThumbsUpTimer() {
-  const timer = document.getElementById("thumbs-up-timer");
-  if (timer) {
-    timer.style.display = "none";
+  const timer = getThumbsUpTimerElements();
+  if (timer && timer.root.style.display !== "none") {
+    timer.root.style.display = "none";
   }
 }
 
 export function updateThumbsUpTimer(progress) {
-  const timer = document.getElementById("thumbs-up-timer");
+  const timer = getThumbsUpTimerElements();
   if (!timer) return;
-  
-  const progressCircle = timer.querySelector(".thumbs-up-timer-progress");
-  const timerText = timer.querySelector(".thumbs-up-timer-text");
-  
+
+  const { progressCircle, timerText } = timer;
+
   // Update circular progress
-  const circumference = 2 * Math.PI * 45;
-  const offset = circumference * (1 - progress);
-  progressCircle.style.strokeDashoffset = offset;
-  
+  if (progressCircle) {
+    const offset = TIMER_CIRCUMFERENCE * (1 - progress);
+    progressCircle.style.strokeDashoffset = offset;
+  }
+
   // Update countdown text
-  const durationSeconds = state.thumbsUp.thumbsUpDuration / 1000;
-  const remainingSeconds = Math.ceil(durationSeconds * (1 - progress));
-  timerText.textContent = remainingSeconds;
+  if (timerText) {
+    const durationSeconds = state.thumbsUp.thumbsUpDuration / 1000;
+    const remainingSeconds = Math.ceil(durationSeconds * (1 - progress));
+
+    if (timerText.textContent !== String(remainingSeconds)) {
+      timerText.textContent = remainingSeconds;
+    }
+  }
 }
 
 // =========================

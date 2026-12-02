@@ -63,19 +63,13 @@ export function getPinchStrength(hand) {
     return 0;
   }
 
-  const thumb = new THREE.Vector3(
-    hand[4].x,
-    hand[4].y,
-    hand[4].z ?? 0,
-  );
+  // Plain math avoids allocating two Vector3 objects on every gesture read
+  // (this runs several times per frame).
+  const dx = hand[4].x - hand[8].x;
+  const dy = hand[4].y - hand[8].y;
+  const dz = (hand[4].z ?? 0) - (hand[8].z ?? 0);
 
-  const index = new THREE.Vector3(
-    hand[8].x,
-    hand[8].y,
-    hand[8].z ?? 0,
-  );
-
-  const distance = thumb.distanceTo(index);
+  const distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
 
   const linearStrength = THREE.MathUtils.clamp(
     THREE.MathUtils.mapLinear(

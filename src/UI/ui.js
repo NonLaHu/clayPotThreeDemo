@@ -14,87 +14,124 @@ const GESTURE_GUIDES = {
     {
       title: "Touch / Mouse: Sculpt",
       desc: "Drag on the pot to shape width (or choose Height mode below)",
+      mode: "both",
     },
     {
       title: "Touch / Mouse: Camera",
       desc: "Drag background or pinch with 2 fingers to orbit & zoom",
+      mode: "both",
     },
     {
       title: "Point Finger (Camera)",
       desc: "Aim the sculpting point on the pot",
+      mode: "desktop",
     },
     {
       title: "Pinch (Thumb + Index)",
       desc: "Adjust pot radius / thickness",
+      mode: "desktop",
     },
     {
       title: "Victory Sign (Index + Middle)",
       desc: "Stretch or compress height",
+      mode: "desktop",
     },
     {
       title: "Open Palm",
       desc: "Tilt & rotate camera view",
+      mode: "desktop",
+    },
+    {
+      title: "Thumbs Up",
+      desc: "Open confirmation, then pinch Yes / No",
+      mode: "desktop",
     },
   ],
   [PAINT_ROOM]: [
     {
       title: "Touch / Mouse: Paint",
       desc: "Pick a color below, then drag on the pot to paint bands",
+      mode: "both",
     },
     {
       title: "Touch / Mouse: Camera",
       desc: "Drag background or pinch with 2 fingers to orbit & zoom",
+      mode: "both",
     },
     {
       title: "Point Finger (Camera)",
       desc: "Aim the paint height on the pot",
+      mode: "desktop",
     },
     {
       title: "Pinch (Thumb + Index)",
       desc: "Paint a horizontal band of the selected color",
+      mode: "desktop",
     },
     {
       title: "Spider-Man (Index + Pinky)",
       desc: "Toggle the sunflower color picker",
+      mode: "desktop",
     },
     {
       title: "Open Palm",
       desc: "Tilt & rotate camera view",
+      mode: "desktop",
+    },
+    {
+      title: "Thumbs Up",
+      desc: "Open confirmation, then pinch Yes / No",
+      mode: "desktop",
     },
   ],
   [DRAW_ROOM]: [
     {
       title: "Touch / Mouse: Stamp",
-      desc: "Pick a pattern below, tap & release on the pot to stamp",
+      desc: "Pick a pattern below (or tap All), then tap & release on the pot",
+      mode: "both",
     },
     {
       title: "Touch / Mouse: Camera",
       desc: "Drag background or pinch with 2 fingers to orbit & zoom",
+      mode: "both",
     },
     {
       title: "Point Finger (Camera)",
       desc: "Aim the pattern placement on the pot",
+      mode: "desktop",
     },
     {
       title: "Pinch (Thumb + Index)",
-      desc: "Stamp the selected pattern",
+      desc: "Stamp the selected pattern facing you",
+      mode: "desktop",
     },
     {
       title: "Spider-Man (Index + Pinky)",
-      desc: "Toggle the pattern picker wheel",
+      desc: "Open Pattern Picker, then point & pinch a pattern",
+      mode: "desktop",
     },
     {
       title: "Open Palm",
       desc: "Tilt & rotate camera view",
+      mode: "desktop",
+    },
+    {
+      title: "Thumbs Up",
+      desc: "Open confirmation, then pinch Yes / No",
+      mode: "desktop",
     },
   ],
 };
 
-function renderGestureGuide(room) {
-  const items = GESTURE_GUIDES[room] || GESTURE_GUIDES[SCULPT_ROOM];
+function renderGestureGuide(room, appMode = state.input.appMode) {
+  const allItems = GESTURE_GUIDES[room] || GESTURE_GUIDES[SCULPT_ROOM];
+  const items =
+    appMode === "mobile"
+      ? allItems.filter((item) => item.mode === "both")
+      : allItems;
 
   return `
-    <div class="dropdown-header">Supported Controls</div>
+    <div class="dropdown-header">${appMode === "mobile" ? "Touch Controls" : "Supported Controls"}</div>
 
     ${items
       .map(
@@ -116,6 +153,8 @@ export function initUI({
   onExport,
   onSoundToggle,
   onCameraToggle,
+  onVersionToggle,
+  onBack,
   onDone,
   onLoad,
   onUndo,
@@ -194,12 +233,24 @@ export function initUI({
 
     <div class="hud-controls">
 
+      <!-- Back -->
+
+      <button
+        id="btn-back"
+        class="hud-btn"
+        style="display: none;"
+        title="Go back to previous stage"
+      >
+        <i data-feather="arrow-left"></i>
+        <span>Back</span>
+      </button>
+
       <!-- Done -->
 
       <button
         id="btn-done"
         class="hud-btn"
-        title="Finish sculpting"
+        title="Proceed to next stage"
       >
         <i data-feather="check"></i>
         <span>Done</span>
@@ -247,6 +298,19 @@ export function initUI({
           id="hud-menu"
           class="hud-menu"
         >
+
+          <!-- Version Mode (Mobile / Desktop) -->
+          <button
+            id="btn-version"
+            class="hud-menu-item"
+            title="Switch between Mobile and Desktop version"
+          >
+            <i
+              id="version-icon"
+              data-feather="monitor"
+            ></i>
+            <span id="version-label">Desktop Version</span>
+          </button>
 
           <!-- Camera -->
           <button
@@ -393,6 +457,11 @@ export function initUI({
       onDone,
     );
 
+  const backButton = document.getElementById("btn-back");
+  if (backButton && onBack) {
+    backButton.addEventListener("click", onBack);
+  }
+
   const undoButton =
     document.getElementById(
       "btn-undo"
@@ -535,6 +604,17 @@ export function initUI({
   if (cameraButton && onCameraToggle) {
     cameraButton.addEventListener("click", () => {
       onCameraToggle();
+    });
+  }
+
+  // =========================
+  // Version Mode Toggle
+  // =========================
+
+  const versionButton = document.getElementById("btn-version");
+  if (versionButton && onVersionToggle) {
+    versionButton.addEventListener("click", () => {
+      onVersionToggle();
     });
   }
 
@@ -740,6 +820,7 @@ export function updateGestureHUD(
 
 export function updateGestureGuide(
   room,
+  appMode = state.input.appMode,
 ) {
   const menu =
     document.getElementById(
@@ -751,7 +832,7 @@ export function updateGestureGuide(
   }
 
   menu.innerHTML =
-    renderGestureGuide(room);
+    renderGestureGuide(room, appMode);
 
   if (window.feather) {
     window.feather.replace();
@@ -763,6 +844,7 @@ export function updateGestureGuide(
 // =========================
 
 let onPatternSelect = null;
+let onPatternPickerOpen = null;
 let currentPatternIndex = 0;
 
 export function updatePatternSelectionUI(index) {
@@ -790,6 +872,10 @@ export function updatePatternSelectionUI(index) {
 
 export function setPatternSelectCallback(callback) {
   onPatternSelect = callback;
+}
+
+export function setPatternPickerOpenCallback(callback) {
+  onPatternPickerOpen = callback;
 }
 export function initPatternPanel() {
   const patternPanel =
@@ -821,15 +907,16 @@ export function initPatternPanel() {
           <div
             class="pattern-image-placeholder"
             data-pattern-index="${index}"
+            title="${pattern.name || pattern.id}"
           >
             <img
               src="${pattern.src}"
-              alt="${pattern.id}"
+              alt="${pattern.name || pattern.id}"
               draggable="false"
             />
 
             <div class="placeholder-content">
-              <span>${pattern.id}</span>
+              <span>${pattern.name || pattern.id}</span>
             </div>
           </div>
         `
@@ -922,9 +1009,9 @@ export function initPatternPanel() {
     seeAllBtn.addEventListener(
       "click",
       () => {
-        console.log(
-          "See all patterns clicked"
-        );
+        if (typeof onPatternPickerOpen === "function") {
+          onPatternPickerOpen();
+        }
       }
     );
   }
@@ -964,6 +1051,27 @@ export function setCameraButtonState(active, available = true) {
   }
 }
 
+export function setVersionButtonState(appMode) {
+  const btn = document.getElementById("btn-version");
+  if (!btn) return;
+
+  const isMobile = appMode === "mobile";
+  const iconName = isMobile ? "monitor" : "smartphone";
+  const labelText = isMobile ? "Desktop Version" : "Mobile Version";
+
+  btn.innerHTML = `
+    <i id="version-icon" data-feather="${iconName}"></i>
+    <span id="version-label">${labelText}</span>
+  `;
+  btn.title = isMobile
+    ? "Switch to Desktop version (enables camera hand tracking)"
+    : "Switch to Mobile version (touch-only, hides camera)";
+
+  if (window.feather) {
+    window.feather.replace();
+  }
+}
+
 export function updateToolbarForRoom(room) {
   const touchToolbar = document.getElementById("touch-toolbar");
   if (!touchToolbar) return;
@@ -971,18 +1079,24 @@ export function updateToolbarForRoom(room) {
   touchToolbar.style.display = room === SCULPT_ROOM ? "flex" : "none";
 }
 
-export function updateStageUI() {
-  const undoButton =
-    document.getElementById(
-      "btn-undo"
-    );
+export function updateStageUI(room = state.room) {
+  const undoButton = document.getElementById("btn-undo");
+  const backButton = document.getElementById("btn-back");
+  const doneButton = document.getElementById("btn-done");
 
-  if (!undoButton) {
-    return;
+  if (undoButton) {
+    undoButton.style.display = room === DRAW_ROOM ? "inline-flex" : "none";
   }
 
-  undoButton.style.display = "flex";
+  if (backButton) {
+    backButton.style.display =
+      room === PAINT_ROOM || room === DRAW_ROOM ? "inline-flex" : "none";
+  }
 
+  if (doneButton) {
+    doneButton.title =
+      room === DRAW_ROOM ? "Finish and restart" : "Proceed to next stage";
+  }
 }
 
 // =========================

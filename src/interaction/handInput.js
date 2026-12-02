@@ -6,6 +6,8 @@ import { updateDrawHandInput } from "../draw/drawController.js";
 
 import { state } from "../core/state.js";
 import { isThumbsUpGesture, getPinchStrength } from "./gestures.js";
+import { isStageConfirmOpen, updateStageConfirmHand } from "../UI/stageConfirm.js";
+import { updateGestureHUD } from "../UI/ui.js";
 
 export function updateHandInput({
   hand,
@@ -19,14 +21,28 @@ export function updateHandInput({
     return;
   }
 
-  // Thumbs Up Detection for Done Button Timer
+  // If the stage confirmation popup is open, let the hand control the cursor
+  // to highlight and pinch Yes / No, pausing room sculpting/painting/stamping.
+  if (isStageConfirmOpen()) {
+    state.thumbsUp.thumbsUpActive = false;
+    state.thumbsUp.thumbsUpStartTime = null;
+    if (finger) {
+      finger.visible = false;
+    }
+    updateStageConfirmHand(hand);
+    updateGestureHUD("Hand Cursor", "Pinch Yes or No", "Confirm Stage", "help-circle");
+    return;
+  }
+
+  // Thumbs Up Detection for Done Confirmation Timer
   // Disable thumbs up when:
   // 1. Pinch strength is not 0.00 (user is actively pinching)
-  // 2. In paint room color selection mode
+  // 2. In paint room color selection mode or draw room pattern picker mode
   const pinchStrength = getPinchStrength(hand);
   const shouldDetectThumbsUp = 
     pinchStrength < 0.01 && // Only when not pinching (with small threshold for noise)
-    !(state.room === ROOM_STATE.PAINT_ROOM && state.paint.colorPickerActive); // And not in color selection
+    !(state.room === ROOM_STATE.PAINT_ROOM && state.paint.colorPickerActive) &&
+    !(state.room === ROOM_STATE.DRAW_ROOM && state.draw.patternPickerActive);
   
   if (shouldDetectThumbsUp) {
     const thumbsUpGesture = isThumbsUpGesture(hand);

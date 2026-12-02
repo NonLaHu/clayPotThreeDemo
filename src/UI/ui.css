@@ -1056,7 +1056,7 @@ body.has-debug-cam .measure-readout {
   }
 
   .hud-controls {
-    gap: 5px;
+    gap: 4px;
   }
 
   .hud-btn {
@@ -1072,14 +1072,224 @@ body.has-debug-cam .measure-readout {
     height: 34px;
   }
 
-  #btn-undo {
+  #btn-undo,
+  #btn-back {
     width: 34px;
     min-width: 34px;
     padding: 0;
     justify-content: center;
   }
 
-  #btn-undo span {
+  #btn-undo span,
+  #btn-back span {
     display: none;
   }
+}
+
+/* =========================
+   Mobile Version (no camera UI)
+   ========================= */
+
+body.mode-mobile #gesture-test-btn,
+body.mode-mobile #btn-camera,
+body.mode-mobile #debug-cam-box {
+  display: none !important;
+}
+
+/* =========================
+   Hand Cursor & Confirm / Pattern Picker
+   ========================= */
+
+.hand-cursor {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 44px;
+  height: 44px;
+  margin-left: -22px;
+  margin-top: -22px;
+  pointer-events: none;
+  z-index: 5000;
+  display: none;
+}
+
+.hand-cursor-ring {
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+
+.hand-cursor-ring-bg {
+  fill: none;
+  stroke: rgba(255, 248, 220, 0.25);
+  stroke-width: 3;
+}
+
+.hand-cursor-ring-progress {
+  fill: none;
+  stroke: #10b981;
+  stroke-width: 3.5;
+  stroke-linecap: round;
+  stroke-dasharray: 113.1;
+  stroke-dashoffset: 113.1;
+  transition: stroke-dashoffset 0.05s linear;
+}
+
+.hand-cursor-dot {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 12px;
+  height: 12px;
+  margin-left: -6px;
+  margin-top: -6px;
+  border-radius: 50%;
+  background: #fff8dc;
+  box-shadow: 0 0 12px rgba(255, 248, 220, 0.9);
+  transition: transform 0.12s ease, background 0.12s ease;
+}
+
+.hand-cursor.hovering .hand-cursor-dot {
+  transform: scale(1.25);
+  background: #10b981;
+}
+
+.hand-cursor.pinching .hand-cursor-dot {
+  transform: scale(0.85);
+  background: #d87c46;
+}
+
+.stage-confirm-btn.hand-hover {
+  transform: scale(1.06);
+  box-shadow: 0 0 0 3px #10b981, 0 10px 24px rgba(16, 185, 129, 0.35);
+}
+
+.hand-pattern-picker {
+  position: fixed;
+  inset: 0;
+  z-index: 2200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(16, 13, 10, 0.78);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.2s ease, visibility 0.2s ease;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica,
+    Arial, sans-serif;
+}
+
+.hand-pattern-picker.open {
+  opacity: 1;
+  visibility: visible;
+}
+
+.hand-pattern-picker-card {
+  width: min(680px, calc(100vw - 24px));
+  max-height: 84dvh;
+  overflow-y: auto;
+  padding: 20px;
+  border-radius: 20px;
+  background: linear-gradient(160deg, rgba(36, 28, 22, 0.96) 0%, rgba(20, 17, 14, 0.96) 100%);
+  border: 1px solid rgba(255, 248, 220, 0.15);
+  box-shadow: 0 24px 72px rgba(0, 0, 0, 0.6);
+  color: #fff8dc;
+}
+
+.hand-pattern-picker-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.hand-pattern-picker-header h2 {
+  margin: 0 0 4px;
+  font-size: 19px;
+  font-weight: 700;
+}
+
+.hand-pattern-picker-header p {
+  margin: 0;
+  font-size: 12.5px;
+  color: #cbb7a0;
+}
+
+.pattern-picker-close {
+  padding: 9px 16px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 248, 220, 0.2);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff8dc;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.pattern-picker-close:hover,
+.pattern-picker-close.hand-hover {
+  background: rgba(216, 124, 70, 0.3);
+  border-color: #d87c46;
+  box-shadow: 0 0 0 3px #10b981;
+}
+
+.hand-pattern-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 10px;
+}
+
+.hand-pattern-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 248, 220, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  color: #f3f4f6;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.hand-pattern-thumb {
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.hand-pattern-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.hand-pattern-label {
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+  line-height: 1.25;
+}
+
+.hand-pattern-card:hover,
+.hand-pattern-card.hand-hover {
+  transform: translateY(-2px);
+  background: rgba(181, 101, 53, 0.22);
+  border-color: #10b981;
+  box-shadow: 0 0 0 3px #10b981;
+}
+
+.hand-pattern-card.selected {
+  border-color: #fff8dc;
+  background: rgba(181, 101, 53, 0.3);
 }

@@ -7,7 +7,13 @@ import { initHand, detectHand } from "./hand.js";
 
 
 import {
-  selectPattern, initDraw, getPatternState, restorePatternState, undoPaint
+  selectPattern,
+  initDraw,
+  getPatternState,
+  restorePatternState,
+  undoPaint,
+  openDrawPatternPicker,
+  closeDrawPatternPicker,
 } from "./draw/drawController.js";
 
 import {
@@ -32,16 +38,42 @@ import {
   PATTERNS
 } from "./core/constants.js";
 
-import { transitionToPaintRoom, transitionToDrawRoom, } from "./rooms/roomcontroller.js"
+import {
+  transitionToPaintRoom,
+  transitionToDrawRoom,
+  transitionToPaintFromDraw,
+  transitionToSculptFromPaint,
+} from "./rooms/roomcontroller.js";
 import { create, ground, paintHighlight, targetFinger, finger, light } from "./scene/create.js";
 import { adjustColorBrightness } from "./scene/functions.js";
 import { deformClay } from "./sculpt/clayDeformer.js";
 
 import { updateHandInput } from "./interaction/handInput.js";
 import { initPointerInput } from "./interaction/pointerInput.js";
-import { initUI, updateGestureHUD, updateGestureGuide, initPatternPanel, setPatternSelectCallback, setCameraButtonState, createColorLockTimer, showColorLockTimer, hideColorLockTimer, updateColorLockTimer, createThumbsUpTimer, showThumbsUpTimer, hideThumbsUpTimer, updateThumbsUpTimer, createMeasurementsReadout, updateMeasurementsUI } from "./UI/ui.js";
+import {
+  initUI,
+  updateGestureHUD,
+  updateGestureGuide,
+  initPatternPanel,
+  setPatternSelectCallback,
+  setPatternPickerOpenCallback,
+  setCameraButtonState,
+  setVersionButtonState,
+  updateStageUI,
+  createColorLockTimer,
+  showColorLockTimer,
+  hideColorLockTimer,
+  updateColorLockTimer,
+  createThumbsUpTimer,
+  showThumbsUpTimer,
+  hideThumbsUpTimer,
+  updateThumbsUpTimer,
+  createMeasurementsReadout,
+  updateMeasurementsUI,
+} from "./UI/ui.js";
 import { openGestureTest, closeGestureTest } from "./UI/gestureTest.js";
 import { confirmReset } from "./UI/resetConfirm.js";
+import { openStageConfirm, closeStageConfirm, isStageConfirmOpen } from "./UI/stageConfirm.js";
 
 import { createSaveFlow } from "./save/saveFlow.js";
 import { restorePotFromSave } from "./save/restorePot.js";
@@ -331,6 +363,95 @@ const doneAction = () => {
   }
 };
 
+const goBackAction = () => {
+  closeStageConfirm();
+  switch (state.room) {
+    case ROOM_STATE.DRAW_ROOM:
+      transitionToPaintFromDraw();
+      break;
+
+    case ROOM_STATE.PAINT_ROOM:
+      transitionToSculptFromPaint();
+      break;
+
+    default:
+      break;
+  }
+};
+
+function getStageConfirmCopy(room) {
+  switch (room) {
+    case ROOM_STATE.SCULPT_ROOM:
+      return {
+        title: "Move to Paint Room?",
+        hint: "Point your hand cursor at Yes or No and pinch to select.",
+      };
+    case ROOM_STATE.PAINT_ROOM:
+      return {
+        title: "Move to Draw Room?",
+        hint: "Point your hand cursor at Yes or No and pinch to select.",
+      };
+    case ROOM_STATE.DRAW_ROOM:
+      return {
+        title: "Finish & start over?",
+        hint: "Point your hand cursor at Yes or No and pinch to select.",
+      };
+    default:
+      return {
+        title: "Move to next stage?",
+        hint: "Point your hand cursor at Yes or No and pinch to select.",
+      };
+  }
+}
+
+function detectInitialAppMode() {
+  const isCoarsePointer =
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(pointer: coarse)").matches;
+  const isMobileUA = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "");
+  return isCoarsePointer || isMobileUA || window.innerWidth <= 768
+    ? "mobile"
+    : "desktop";
+}
+
+async function enableCameraAndHand() {
+  if (!state.input.cameraAvailable) {
+    return false;
+  }
+  try {
+    await startCamera();
+    if (!handInitialized) {
+      await initHand();
+      handInitialized = true;
+    }
+    return true;
+  } catch (error) {
+    console.warn("Could not start camera:", error);
+    stopCamera();
+    return false;
+  }
+}
+
+async function applyAppMode(mode, { startCam = true } = {}) {
+  const normalized = mode === "mobile" ? "mobile" : "desktop";
+  state.input.appMode = normalized;
+
+  document.body.classList.toggle("mode-mobile", normalized === "mobile");
+  document.body.classList.toggle("mode-desktop", normalized === "desktop");
+
+  setVersionButtonState(normalized);
+  updateGestureGuide(state.room, normalized);
+
+  if (normalized === "mobile") {
+    stopCamera();
+    closeGestureTest();
+    closeStageConfirm();
+    closeDrawPatternPicker();
+  } else if (startCam && state.input.cameraAvailable && !state.input.cameraActive) {
+    await enableCameraAndHand();
+  }
+}
+
 initUI({
   // GESTURE TEST
   onGestureTest: () => {
@@ -390,6 +511,15 @@ initUI({
     toggleCamera();
   },
 
+  // VERSION MODE (Mobile / Desktop)
+  onVersionToggle: () => {
+    const nextMode = state.input.appMode === "mobile" ? "desktop" : "mobile";
+    applyAppMode(nextMode, { startCam: true });
+  },
+
+  // BACK
+  onBack: goBackAction,
+
   // DONE
   onDone: doneAction,
 
@@ -425,6 +555,10 @@ setPatternSelectCallback((patternIndex) => {
   }
 });
 
+setPatternPickerOpenCallback(() => {
+  openDrawPatternPicker();
+});
+
 // POINTER / TOUCH SCULPTING, PAINTING, STAMPING, ORBIT
 let pointerSculptUntil = 0;
 
@@ -448,14 +582,23 @@ initPointerInput({
   },
 });
 
-// HAND SETUP (with automatic Touch/Pointer fallback if camera is unavailable)
+// HAND SETUP (auto-detect mobile vs desktop; fallback to touch if camera unavailable)
 async function setup() {
   const hasMediaDevices = Boolean(
     navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === "function",
   );
   state.input.cameraAvailable = hasMediaDevices;
 
-  if (hasMediaDevices) {
+  const initialMode = detectInitialAppMode();
+  await applyAppMode(initialMode, { startCam: false });
+  updateStageUI(state.room);
+
+  if (initialMode === "mobile") {
+    state.input.cameraActive = false;
+    setDebugCameraVisible(false);
+    setCameraButtonState(false, hasMediaDevices);
+    setLoadingStatus("Starting Mobile Touch Studio...");
+  } else if (hasMediaDevices) {
     try {
       setLoadingStatus("Starting camera...");
       await startCamera();
@@ -616,6 +759,7 @@ function animate() {
 
   const video = getDebugVideo();
   const canDetectHand =
+    state.input.appMode === "desktop" &&
     state.input.cameraActive &&
     handInitialized &&
     !state.input.pointerActive &&
@@ -641,17 +785,22 @@ function animate() {
   } else if (!state.input.pointerActive) {
     state.sculpt.lastHeightY = null;
     state.sculpt.pinchActive = false;
-    if (!state.input.cameraActive) {
+    if (!state.input.cameraActive || state.input.appMode === "mobile") {
       finger.visible = false;
     } else {
       clearDebugHand();
     }
-    updateGestureHUD(
-      state.input.cameraActive ? "No Gesture" : "Touch Mode",
-      state.input.cameraActive ? "Waiting..." : "Drag pot or orbit",
-      getRoomHudLabel(state.room),
-      state.input.cameraActive ? "activity" : "smartphone",
-    );
+    if (isStageConfirmOpen()) {
+      updateGestureHUD("Confirm Stage", "Select Yes or No", getRoomHudLabel(state.room), "help-circle");
+    } else {
+      const useCamLabel = state.input.appMode === "desktop" && state.input.cameraActive;
+      updateGestureHUD(
+        useCamLabel ? "No Gesture" : "Touch Mode",
+        useCamLabel ? "Waiting..." : "Drag pot or orbit",
+        getRoomHudLabel(state.room),
+        useCamLabel ? "activity" : "smartphone",
+      );
+    }
     if (performance.now() > pointerSculptUntil) {
       stopSculptSound();
     }
@@ -667,21 +816,24 @@ function animate() {
     hideColorLockTimer();
   }
 
-  // THUMBS UP TIMER UPDATE
+  // THUMBS UP TIMER UPDATE -> open confirmation modal with hand cursor Yes/No
   if (state.thumbsUp.thumbsUpActive && state.thumbsUp.thumbsUpStartTime) {
     const elapsed = performance.now() - state.thumbsUp.thumbsUpStartTime;
     const progress = Math.min(elapsed / state.thumbsUp.thumbsUpDuration, 1);
     showThumbsUpTimer();
     updateThumbsUpTimer(progress);
     
-    // Trigger done action when timer completes
     if (progress >= 1) {
       state.thumbsUp.thumbsUpActive = false;
       state.thumbsUp.thumbsUpStartTime = null;
       hideThumbsUpTimer();
-      
-      // Trigger done action
-      doneAction();
+
+      const copy = getStageConfirmCopy(state.room);
+      openStageConfirm({
+        title: copy.title,
+        hint: copy.hint,
+        onConfirm: () => doneAction(),
+      });
     }
   } else {
     hideThumbsUpTimer();

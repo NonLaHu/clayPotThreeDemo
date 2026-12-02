@@ -1,4 +1,3 @@
-
 import { ROOM_STATE } from "../core/constants.js";
 import { state } from "../core/state.js";
 import {
@@ -11,135 +10,157 @@ import {
   updateToolbarForRoom,
 } from "../UI/ui.js";
 import { paintHighlight } from "../scene/create.js";
+import {
+  hideStampHighlight,
+  closeDrawPatternPicker,
+} from "../draw/drawController.js";
 
+let isTransitioning = false;
 
-
-// TRANSITION: SCULPT -> PAINT
-export function transitionToPaintRoom() {
-  if (state.room !== ROOM_STATE.SCULPT_ROOM) {
-    return;
+function runTransition(applyRoomChanges) {
+  if (isTransitioning) {
+    return false;
   }
 
+  isTransitioning = true;
   const transitionOverlay = document.getElementById("transition-overlay");
-
-  const colorSelector = document.getElementById("color-selector");
-
-  const paintingControls = document.getElementById("painting-controls");
-
-  const paintingDoneButton = document.getElementById("painting-done-button");
 
   if (transitionOverlay) {
     transitionOverlay.classList.add("active");
   }
 
   setTimeout(() => {
-    // Hide sculpt room
-    state.rooms.sculptingEnvironmentGroup.visible = false;
+    try {
+      applyRoomChanges();
+    } finally {
+      setTimeout(() => {
+        if (transitionOverlay) {
+          transitionOverlay.classList.remove("active");
+        }
+        isTransitioning = false;
+      }, 100);
+    }
+  }, 500);
 
-    // Show paint room
+  return true;
+}
+
+// TRANSITION: SCULPT -> PAINT
+export function transitionToPaintRoom() {
+  if (state.room !== ROOM_STATE.SCULPT_ROOM) {
+    return false;
+  }
+
+  return runTransition(() => {
+    const colorSelector = document.getElementById("color-selector");
+    const paintingControls = document.getElementById("painting-controls");
+    const paintingDoneButton = document.getElementById("painting-done-button");
+
+    state.rooms.sculptingEnvironmentGroup.visible = false;
     state.rooms.paintingEnvironmentGroup.visible = true;
 
-    // Stop sculpting audio
     updateWheelSound(0);
     stopSculptSound();
 
-    // Painting UI
-    if (colorSelector) {
-      colorSelector.classList.add("visible");
-    }
+    if (colorSelector) colorSelector.classList.add("visible");
+    if (paintingControls) paintingControls.classList.add("visible");
+    if (paintingDoneButton) paintingDoneButton.classList.add("visible");
 
-    if (paintingControls) {
-      paintingControls.classList.add("visible");
-    }
-
-    if (paintingDoneButton) {
-      paintingDoneButton.classList.add("visible");
-    }
-
-    // Swap gesture guide to painting gestures
-    updateGestureGuide(ROOM_STATE.PAINT_ROOM);
-    updateToolbarForRoom(ROOM_STATE.PAINT_ROOM);
-
-    // Change room
     state.room = ROOM_STATE.PAINT_ROOM;
-
-    // Finish fade
-    setTimeout(() => {
-      if (transitionOverlay) {
-        transitionOverlay.classList.remove("active");
-      }
-    }, 100);
-  }, 500);
+    updateStageUI(ROOM_STATE.PAINT_ROOM);
+    updateGestureGuide(ROOM_STATE.PAINT_ROOM, state.input.appMode);
+    updateToolbarForRoom(ROOM_STATE.PAINT_ROOM);
+  });
 }
 
 // TRANSITION: PAINT -> DRAW
 export function transitionToDrawRoom() {
   if (state.room !== ROOM_STATE.PAINT_ROOM) {
-    return;
+    return false;
   }
 
-  updateStageUI();
+  return runTransition(() => {
+    const colorSelector = document.getElementById("color-selector");
+    const paintingControls = document.getElementById("painting-controls");
+    const paintingDoneButton = document.getElementById("painting-done-button");
+    const drawControls = document.getElementById("draw-controls");
+    const patternPanel = document.getElementById("pattern-panel");
 
-  const transitionOverlay =
-    document.getElementById("transition-overlay");
+    paintHighlight.visible = false;
+    state.paint.colorPickerActive = false;
 
-  const colorSelector =
-    document.getElementById("color-selector");
+    if (colorSelector) colorSelector.classList.remove("visible");
+    if (paintingControls) paintingControls.classList.remove("visible");
+    if (paintingDoneButton) paintingDoneButton.classList.remove("visible");
 
-  const paintingControls =
-    document.getElementById("painting-controls");
+    if (drawControls) drawControls.classList.add("visible");
+    if (patternPanel) patternPanel.classList.add("visible");
 
-  const paintingDoneButton =
-    document.getElementById("painting-done-button");
+    state.room = ROOM_STATE.DRAW_ROOM;
+    updateStageUI(ROOM_STATE.DRAW_ROOM);
+    updateGestureGuide(ROOM_STATE.DRAW_ROOM, state.input.appMode);
+    updateToolbarForRoom(ROOM_STATE.DRAW_ROOM);
+  });
+}
 
-  const drawControls =
-    document.getElementById("draw-controls");
-
-  const patternPanel =
-    document.getElementById("pattern-panel");
-
-  if (transitionOverlay) {
-    transitionOverlay.classList.add("active");
+// TRANSITION: DRAW -> PAINT (experimental back)
+export function transitionToPaintFromDraw() {
+  if (state.room !== ROOM_STATE.DRAW_ROOM) {
+    return false;
   }
 
-  setTimeout(() => {
+  return runTransition(() => {
+    const colorSelector = document.getElementById("color-selector");
+    const paintingControls = document.getElementById("painting-controls");
+    const paintingDoneButton = document.getElementById("painting-done-button");
+    const drawControls = document.getElementById("draw-controls");
+    const patternPanel = document.getElementById("pattern-panel");
+
+    hideStampHighlight();
+    closeDrawPatternPicker();
     paintHighlight.visible = false;
 
-    // Hide painting UI
-    if (colorSelector) {
-      colorSelector.classList.remove("visible");
-    }
+    if (drawControls) drawControls.classList.remove("visible");
+    if (patternPanel) patternPanel.classList.remove("visible");
 
-    if (paintingControls) {
-      paintingControls.classList.remove("visible");
-    }
+    state.rooms.sculptingEnvironmentGroup.visible = false;
+    state.rooms.paintingEnvironmentGroup.visible = true;
 
-    if (paintingDoneButton) {
-      paintingDoneButton.classList.remove("visible");
-    }
+    if (colorSelector) colorSelector.classList.add("visible");
+    if (paintingControls) paintingControls.classList.add("visible");
+    if (paintingDoneButton) paintingDoneButton.classList.add("visible");
 
-    // Show drawing UI
-    if (drawControls) {
-      drawControls.classList.add("visible");
-    }
+    state.room = ROOM_STATE.PAINT_ROOM;
+    updateStageUI(ROOM_STATE.PAINT_ROOM);
+    updateGestureGuide(ROOM_STATE.PAINT_ROOM, state.input.appMode);
+    updateToolbarForRoom(ROOM_STATE.PAINT_ROOM);
+  });
+}
 
-    // Show pattern panel
-    if (patternPanel) {
-      patternPanel.classList.add("visible");
-    }
+// TRANSITION: PAINT -> SCULPT (experimental back)
+export function transitionToSculptFromPaint() {
+  if (state.room !== ROOM_STATE.PAINT_ROOM) {
+    return false;
+  }
 
-    // Change gesture guide
-    updateGestureGuide(ROOM_STATE.DRAW_ROOM);
-    updateToolbarForRoom(ROOM_STATE.DRAW_ROOM);
+  return runTransition(() => {
+    const colorSelector = document.getElementById("color-selector");
+    const paintingControls = document.getElementById("painting-controls");
+    const paintingDoneButton = document.getElementById("painting-done-button");
 
-    // Change room
-    state.room = ROOM_STATE.DRAW_ROOM;
+    paintHighlight.visible = false;
+    state.paint.colorPickerActive = false;
 
-    setTimeout(() => {
-      if (transitionOverlay) {
-        transitionOverlay.classList.remove("active");
-      }
-    }, 100);
+    if (colorSelector) colorSelector.classList.remove("visible");
+    if (paintingControls) paintingControls.classList.remove("visible");
+    if (paintingDoneButton) paintingDoneButton.classList.remove("visible");
 
-  }, 500);
+    state.rooms.paintingEnvironmentGroup.visible = false;
+    state.rooms.sculptingEnvironmentGroup.visible = true;
+
+    state.room = ROOM_STATE.SCULPT_ROOM;
+    updateStageUI(ROOM_STATE.SCULPT_ROOM);
+    updateGestureGuide(ROOM_STATE.SCULPT_ROOM, state.input.appMode);
+    updateToolbarForRoom(ROOM_STATE.SCULPT_ROOM);
+  });
 }

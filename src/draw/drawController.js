@@ -19,6 +19,13 @@ import {
   updateGestureHUD,
   updatePatternSelectionUI,
 } from "../UI/ui.js";
+import {
+  openPatternPicker,
+  closePatternPicker,
+  isPatternPickerOpen,
+  updatePatternPickerHand,
+  syncPatternPickerSelection,
+} from "../UI/patternPicker.js";
 
 
 const undoButton = document.getElementById("btn-undo");
@@ -510,14 +517,15 @@ function setSelectedPattern(index) {
     selectedPattern
   );
 
-  // ⭐ Update HTML pattern panel
+  // ⭐ Update HTML pattern panel & picker modal
   updatePatternSelectionUI(
     index
   );
+  syncPatternPickerSelection(index);
 
   console.log(
     "Selected pattern:",
-    selectedPattern.id,
+    selectedPattern.name || selectedPattern.id,
   );
 }
 
@@ -564,9 +572,10 @@ export function stampPattern(hit, pot) {
   const patternY =
     centerY - patternHeight / 2;
 
-  // Raycast point becomes pattern START
-  const startX =
-    hit.uv.x * canvasWidth;
+  // Center the pattern horizontally on the raycast hit UV so the artwork
+  // faces straight toward the user instead of landing on the opposite side.
+  const centeredU = (((hit.uv.x - 0.5) % 1) + 1) % 1;
+  const startX = centeredU * canvasWidth;
 
   const image = patternTexture.image;
 
@@ -577,24 +586,26 @@ export function stampPattern(hit, pot) {
   savePaintState();
 
   // ----------------------------------------------------------
-  // Draw from raycast point to right edge
+  // Draw from centered start to right edge
   // ----------------------------------------------------------
 
   const firstWidth =
     canvasWidth - startX;
 
-  paintContext.drawImage(
-    image,
-    0,
-    0,
-    image.width * (firstWidth / canvasWidth),
-    image.height,
+  if (firstWidth > 0) {
+    paintContext.drawImage(
+      image,
+      0,
+      0,
+      image.width * (firstWidth / canvasWidth),
+      image.height,
 
-    startX,
-    patternY,
-    firstWidth,
-    patternHeight
-  );
+      startX,
+      patternY,
+      firstWidth,
+      patternHeight
+    );
+  }
 
   // ----------------------------------------------------------
   // Wrap remaining part to left side
@@ -640,8 +651,30 @@ export function initDraw(
     pot
   );
 
-  setSelectedPattern(0);
+  setSelectedPattern(state.draw.selectedPatternIndex || 0);
 
+}
+
+export function openDrawPatternPicker() {
+  patternPickerActive = true;
+  state.draw.patternPickerActive = true;
+  openPatternPicker({
+    onSelect: (idx) => {
+      setSelectedPattern(idx);
+      patternPickerActive = false;
+      state.draw.patternPickerActive = false;
+    },
+    onClose: () => {
+      patternPickerActive = false;
+      state.draw.patternPickerActive = false;
+    },
+  });
+}
+
+export function closeDrawPatternPicker() {
+  patternPickerActive = false;
+  state.draw.patternPickerActive = false;
+  closePatternPicker();
 }
 
 
@@ -691,28 +724,18 @@ export function updateDrawHandInput({
     spiderSign &&
     !lastSpiderSign
   ) {
-
-    patternPickerActive =
-      !patternPickerActive;
-
-    state.draw.patternPickerActive =
-      patternPickerActive;
-
-
-    // ----------------------------------------------------------
-    // Reset rotary tracking
-    // ----------------------------------------------------------
+    if (patternPickerActive || isPatternPickerOpen()) {
+      closeDrawPatternPicker();
+    } else {
+      openDrawPatternPicker();
+    }
 
     previousPickerAngle = null;
-
     pickerRotationAccumulator = 0;
-
 
     console.log(
       "Pattern picker:",
-      patternPickerActive
-        ? "ON"
-        : "OFF"
+      patternPickerActive ? "ON" : "OFF",
     );
   }
 
@@ -721,65 +744,32 @@ export function updateDrawHandInput({
 
 
   // ==========================================================
-  // PATTERN PICKER MODE
+  // PATTERN PICKER MODE (HAND CURSOR + PINCH TO SELECT)
   // ==========================================================
-if (patternPickerActive) {
+  if (patternPickerActive && isPatternPickerOpen()) {
+    lastPinch = false;
 
-  lastPinch = false;
+    const hoveredPattern = updatePatternPickerHand(hand);
+    const selectedIndex = state.draw.selectedPatternIndex;
+    const selected = PATTERNS[selectedIndex];
+    const label = hoveredPattern
+      ? `Pinch: ${hoveredPattern.name || hoveredPattern.id}`
+      : `Current: ${selected?.name || selected?.id || "Pattern"}`;
 
+    updateGestureHUD(
+      "Pattern Picker",
+      label,
+      "Draw Room",
+      "grid",
+    );
 
-  const angle =
-    getHandRotationDegrees(hand);
+    if (stampHighlight) {
+      stampHighlight.visible = false;
+    }
 
-
-  state.draw.patternPickerAngle =
-    angle;
-
-
-  // ----------------------------------------------------------
-  // Rotary selection
-  // ----------------------------------------------------------
-
-  updatePatternFromRotation(
-    angle
-  );
-
-
-  // ----------------------------------------------------------
-  // UI feedback
-  // ----------------------------------------------------------
-
-  const selectedIndex =
-    state.draw.selectedPatternIndex;
-
-  const selected =
-    PATTERNS[
-      selectedIndex
-    ];
-
-
-  updateGestureHUD(
-    "Spider-Man",
-    `Pattern ${selectedIndex + 1}/${PATTERNS.length} · ${selected.id}`,
-    "Draw Room",
-    "refresh-cw",
-  );
-
-
-  // ----------------------------------------------------------
-  // Hide drawing cursor
-  // ----------------------------------------------------------
-
-  if (stampHighlight) {
-    stampHighlight.visible =
-      false;
+    finger.visible = false;
+    return;
   }
-
-  finger.visible =
-    false;
-
-  return;
-}
 
 
   // ==========================================================

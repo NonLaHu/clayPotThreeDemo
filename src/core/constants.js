@@ -35,56 +35,67 @@ export const CLAY_POT = {
 export const PATTERNS = [
   {
     id: "flower",
+    name: "Blue Floral",
     src: "/patterns/flower.png",
     height: 0.50,
   },
   {
     id: "meadow_floral",
+    name: "Meadow Floral",
     src: "/patterns/Meadow floral, botanical florals, colorful, ivory_repeat_1.png",
     height: 0.30,
   },
   {
     id: "flower_repeat",
+    name: "Star Lattice",
     src: "/patterns/jpg(2)_repeat_2.png",
     height: 0.15,
   },
   {
     id: "flower_rotated_original",
+    name: "Twin Roses",
     src: "/patterns/jpg_rotated.png",
     height: 0.30,
   },
   {
     id: "vintage_rose",
+    name: "Celtic Rose",
     src: "/patterns/Vintage rose drawing with elegant Celtic patterns and swirling leaves illustration_rotated.png",
     height: 0.30,
   },
   {
     id: "flower4_rotated",
+    name: "Crackle",
     src: "/patterns/jpg(4)_rotated.png",
     height: 0.40,
   },
   {
     id: "flower3_repeat",
+    name: "Woven Grid",
     src: "/patterns/jpg(3)_rotated_repeat_2.png",
     height: 0.30,
   },
   {
     id: "flower1_padded",
+    name: "Dragon",
     src: "/patterns/jpg(1)_padded.png",
     height: 0.50,
   },
   {
     id: "flower5_padded",
+    name: "Crimson Rose",
     src: "/patterns/jpg(5)_padded.png",
     height: 0.50,
   },
   {
     id: "flower6_padded",
+    name: "Warrior",
     src: "/patterns/jpg(6)_padded.png",
     height: 0.50,
   },
   {
     id: "flower8_padded",
+    name: "Deity",
     src: "/patterns/jpg(8)_padded.png",
     height: 0.50,
   },

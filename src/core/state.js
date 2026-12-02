@@ -60,6 +60,7 @@ camera: {
   },
 
   input: {
+    appMode: "desktop", // "mobile" | "desktop"
     cameraActive: false,
     cameraAvailable: false,
     sculptMode: "width", // "width" | "height" | "orbit"

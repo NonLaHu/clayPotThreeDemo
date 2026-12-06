@@ -1,5 +1,7 @@
 # 🏺 Hand Gesture Clay Sculpting
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](LICENSE)
+
 ### Three.js + MediaPipe Hand Tracking
 
 A real-time 3D clay sculpting experiment built with **Three.js**, **MediaPipe Hand Tracking**, and **WebGL**.
@@ -12,8 +14,8 @@ The project lets users interact with a virtual clay pot using hand gestures. The
 * 👌 Pinch → adjust clay radius
 * ✌️ Two-finger gesture → stretch/compress clay height
 * 🖐️ Open palm → rotate camera
-* � Thumbs up → proceed to next room (done button)
-* �🖱️ Mouse drag → manual sculpting
+* 👍 Thumbs up → proceed to next room (done button)
+* 🖱️ Mouse drag → manual sculpting
 * 🔄 Reset → restore the original clay shape
 * 📸 Export → save the current pot as a PNG screenshot
 
@@ -673,4 +675,4 @@ Built with:
 
 # 📄 License
 
-Add your project license here if applicable.
+This project is licensed under the [MIT License](LICENSE).

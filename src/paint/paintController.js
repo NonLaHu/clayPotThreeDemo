@@ -1,80 +1,87 @@
 import { state } from "../core/state.js";
-import { isOpenPalm, isHeightGesture, isPointingGesture, isSpiderManSign, getPinchStrength, getHandRotationDegrees } from "../interaction/gestures.js";
-import { updateGestureHUD } from "../UI/ui.js";
+import {
+  isOpenPalm,
+  isSpiderManSign,
+  getPinchStrength,
+} from "../interaction/gestures.js";
+import {
+  updateGestureHUD,
+  updateColorButtonUI,
+} from "../UI/ui.js";
+import {
+  openColorPicker,
+  closeColorPicker,
+  isColorPickerOpen,
+  updateColorPickerHand,
+  syncColorPickerSelection,
+} from "../UI/colorPicker.js";
+import {
+  hideHandCursor,
+  updateUniversalHandCursor,
+} from "../UI/handCursor.js";
 import * as THREE from "three";
 import {
   PAINT,
   COLOR,
+  COLOR_PALETTE,
   CLAY_POT,
-  COLOR_COUNT,
   raycaster,
-  mouse
+  mouse,
 } from "../core/constants.js";
 import { paintHighlight } from "../scene/create.js";
-import { adjustColorBrightness } from "../scene/functions.js";
 
-function updateColorUI(color) {
-  document.querySelectorAll(".petal").forEach((p) => {
-    p.classList.remove("selected");
-  });
+const COLOR_SELECT_COOLDOWN = 500; // 0.5s grace period after choosing a color (not while painting)
+let paintBlockedUntil = 0;
 
-  const petals = document.querySelectorAll(".petal");
-
-  if (petals[state.paint.selectedColorIndex]) {
-    petals[state.paint.selectedColorIndex].classList.add("selected");
-  }
-
-  const center = document.querySelector(".sunflower-center");
-
-  if (center) {
-    center.style.background = `radial-gradient(
-        circle,
-        ${color} 0%,
-        ${adjustColorBrightness(color, -20)} 100%
-      )`;
-  }
-
-  const preview = document.querySelector(".color-preview");
-
-  if (preview) {
-    preview.style.background = color;
-  }
+function blockPaintingFor(ms = COLOR_SELECT_COOLDOWN) {
+  paintBlockedUntil = Math.max(paintBlockedUntil, performance.now() + ms);
 }
-  
-// ONLY USE 230 → 350°
-function selectColorFromAngle(angle) {
-  if (angle < 230 || angle > 350) {
+
+export function setSelectedColor(index) {
+  if (index < 0 || index >= COLOR.length) {
     return;
   }
-  const normalizedAngle = angle - 230;
-  const sectorSize = 120 / COLOR_COUNT;
-  let index = Math.floor(normalizedAngle / sectorSize);
-  index = Math.min(index, COLOR_COUNT - 1);
-  
-  // Color lock timer logic
-  if (index !== state.paint.selectedColorIndex) {
-    // Color changed - reset timer
-    state.paint.selectedColorIndex = index;
-    state.paint.selectedColor = COLOR[index];
-    state.paint.lastLockedColorIndex = index;
-    state.paint.colorLockStartTime = performance.now();
-    state.paint.colorLockActive = true;
-    updateColorUI(state.paint.selectedColor);
-  } else if (!state.paint.colorLockActive) {
-    // First time entering this color - start timer
-    state.paint.colorLockStartTime = performance.now();
-    state.paint.colorLockActive = true;
-    state.paint.lastLockedColorIndex = index;
-  }
-  // If same color and timer active, continue existing timer
+
+  state.paint.selectedColorIndex = index;
+  state.paint.selectedColor = COLOR[index];
+
+  syncColorPickerSelection(index);
+  updateColorButtonUI(COLOR_PALETTE[index]);
+  blockPaintingFor(COLOR_SELECT_COOLDOWN);
 }
 
+export function openPaintColorPicker() {
+  state.paint.colorPickerActive = true;
+  openColorPicker({
+    onSelect: (idx) => {
+      setSelectedColor(idx);
+      state.paint.colorPickerActive = false;
+      blockPaintingFor(COLOR_SELECT_COOLDOWN);
+    },
+    onClose: () => {
+      state.paint.colorPickerActive = false;
+      blockPaintingFor(COLOR_SELECT_COOLDOWN);
+    },
+  });
+}
+
+export function closePaintColorPicker() {
+  state.paint.colorPickerActive = false;
+  blockPaintingFor(COLOR_SELECT_COOLDOWN);
+  closeColorPicker();
+}
 
 // PAINT CLAY — HORIZONTAL RING
 const paintTargetColor = new THREE.Color();
 const paintCurrentColor = new THREE.Color();
 
-export function paintHorizontalRing(centerY,geometry) {
+export function paintHorizontalRing(centerY, geometry) {
+  // Only suppress painting during the 0.5s window right after choosing a color;
+  // continuous painting has zero interval delay.
+  if (performance.now() < paintBlockedUntil) {
+    return false;
+  }
+
   const colors = geometry.attributes.color;
   const positions = geometry.attributes.position;
   const clampedY = THREE.MathUtils.clamp(centerY, 0, CLAY_POT.MAX_HEIGHT);
@@ -104,6 +111,7 @@ export function paintHorizontalRing(centerY,geometry) {
     );
   }
   colors.needsUpdate = true;
+  return true;
 }
 
 const paintPoint = new THREE.Vector3();
@@ -129,12 +137,12 @@ export function updatePaintHighlight(y) {
 
 // PAINTING HAND INPUT
 export function updatePaintingHandInput({
-    hand,
-    camera,
-    pot,
-    geometry,
-    targetFinger,
-    finger,
+  hand,
+  camera,
+  pot,
+  geometry,
+  targetFinger,
+  finger,
 }) {
   // ==========================================================
   // PAINT ROOM
@@ -150,7 +158,11 @@ export function updatePaintingHandInput({
   // ==========================================================
 
   if (spiderSign && !state.paint.lastSpiderSign) {
-    state.paint.colorPickerActive = !state.paint.colorPickerActive;
+    if (state.paint.colorPickerActive || isColorPickerOpen()) {
+      closePaintColorPicker();
+    } else {
+      openPaintColorPicker();
+    }
 
     console.log(
       "Color picker:",
@@ -161,72 +173,40 @@ export function updatePaintingHandInput({
   state.paint.lastSpiderSign = spiderSign;
 
   // ==========================================================
-  // COLOR PICKER MODE (PAUSES EVERYTHING ELSE)
+  // COLOR PICKER MODE (HAND CURSOR + PINCH TO SELECT + SCROLL)
   // ==========================================================
 
-  if (state.paint.colorPickerActive) {
-    const angle = getHandRotationDegrees(hand);
-    state.paint.colorPickerAngle = angle;
-
-    // Check if hand is out of valid angle range - reset timer
-    if (angle < 230 || angle > 350) {
-      state.paint.colorLockActive = false;
-      state.paint.colorLockStartTime = null;
-      state.paint.lastLockedColorIndex = null;
-    }
-
-    selectColorFromAngle(angle);
-
-    // Check if Spider-Man sign - immediate lock and exit
-    if (spiderSign && !state.paint.lastSpiderSign) {
-      state.paint.colorPickerActive = false;
-      state.paint.colorLockActive = false;
-      state.paint.colorLockStartTime = null;
-      state.paint.lastLockedColorIndex = null;
-      console.log("Color locked via Spider-Man sign");
-    }
-
-    // Check if 5 seconds elapsed - auto-lock and exit
-    if (state.paint.colorLockActive && state.paint.colorLockStartTime) {
-      const elapsed = performance.now() - state.paint.colorLockStartTime;
-      if (elapsed >= state.paint.colorLockDuration) {
-        state.paint.colorPickerActive = false;
-        state.paint.colorLockActive = false;
-        state.paint.colorLockStartTime = null;
-        state.paint.lastLockedColorIndex = null;
-        console.log("Color auto-locked after 5 seconds");
-      }
+  if (state.paint.colorPickerActive && isColorPickerOpen()) {
+    const hoveredColor = updateColorPickerHand(hand);
+    const current = COLOR_PALETTE[state.paint.selectedColorIndex];
+    let label = `Current: ${current ? current.name : state.paint.selectedColor}`;
+    if (hoveredColor && hoveredColor.scrolling) {
+      label = hoveredColor.scrolling === "up" ? "Scrolling Up..." : "Scrolling Down...";
+    } else if (hoveredColor) {
+      label = `Pinch: ${hoveredColor.name}`;
     }
 
     updateGestureHUD(
-      "Spider-Man",
-      `Color Selection ${Math.round(angle)}°`,
+      "Color Picker",
+      label,
       "Paint Room",
       "droplet",
     );
 
-    // 1. Hide the painting indicators so they don't freeze on screen
     finger.visible = false;
     paintHighlight.visible = false;
-
-    // 2. RETURN EARLY: This pauses camera rotation, raycasting, and painting!
-    return; 
+    return;
   }
-
-  // ==========================================================
-  // RESUME NORMAL PAINTING / CAMERA LOGIC
-  // ==========================================================
-  
-  finger.visible = true; // Turn the finger back on
 
   // ==========================================================
   // OPEN PALM → CAMERA CONTROL
   // ==========================================================
 
- if (
-    openPalm &&
-    pinch <= 0.5
-  ) {
+  if (openPalm && pinch <= 0.5) {
+    hideHandCursor();
+    paintHighlight.visible = false;
+    finger.visible = false;
+
     updateGestureHUD(
       "Open Palm",
       "Camera Rotation",
@@ -235,51 +215,35 @@ export function updatePaintingHandInput({
     );
 
     const palmX =
-    (
-        hand[0].x +
-        hand[5].x +
-        hand[9].x +
-        hand[13].x +
-        hand[17].x
-    ) / 5;
+      (hand[0].x + hand[5].x + hand[9].x + hand[13].x + hand[17].x) / 5;
 
     const palmY =
-    (
-        hand[0].y +
-        hand[5].y +
-        hand[9].y +
-        hand[13].y +
-        hand[17].y
-    ) / 5;
+      (hand[0].y + hand[5].y + hand[9].y + hand[13].y + hand[17].y) / 5;
 
-    state.camera.targetAngle =
-    THREE.MathUtils.mapLinear(
-        palmX,
-        0.15,
-        0.85,
-        -Math.PI,
-        Math.PI,
+    state.camera.targetAngle = THREE.MathUtils.mapLinear(
+      palmX,
+      0.15,
+      0.85,
+      -Math.PI,
+      Math.PI,
     );
 
-    state.camera.targetVerticalAngle =
-    THREE.MathUtils.mapLinear(
-        palmY,
-        0.15,
-        0.85,
-        0.8,
-        -0.5,
+    state.camera.targetVerticalAngle = THREE.MathUtils.mapLinear(
+      palmY,
+      0.15,
+      0.85,
+      0.8,
+      -0.5,
     );
 
-state.camera.targetVerticalAngle =
-  THREE.MathUtils.clamp(
-    state.camera.targetVerticalAngle,
-    state.camera.minVerticalAngle,
-    state.camera.maxVerticalAngle,
-  );
+    state.camera.targetVerticalAngle = THREE.MathUtils.clamp(
+      state.camera.targetVerticalAngle,
+      state.camera.minVerticalAngle,
+      state.camera.maxVerticalAngle,
+    );
 
     return;
   }
-
 
   // ==========================================================
   // INDEX → RAYCAST TO POT
@@ -294,8 +258,13 @@ state.camera.targetVerticalAngle =
 
   if (!hit.length) {
     paintHighlight.visible = false;
+    finger.visible = false;
+    // Red dot exceeded outside pot -> show universal 2D hand cursor
+    updateUniversalHandCursor(hand);
     return;
   }
+
+  hideHandCursor();
 
   // ==========================================================
   // ACTUAL 3D PAINT HEIGHT
@@ -316,8 +285,9 @@ state.camera.targetVerticalAngle =
   // ==========================================================
 
   if (pinch > 0.5 && !openPalm) {
-    updateGestureHUD("Pinch", "Painting", "Paint Room", "pen-tool");
-    paintHorizontalRing(paintY,geometry);
+    if (paintHorizontalRing(paintY, geometry)) {
+      updateGestureHUD("Pinch", "Painting", "Paint Room", "pen-tool");
+    }
   }
 
   // ==========================================================

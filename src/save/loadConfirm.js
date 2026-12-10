@@ -18,8 +18,7 @@ function build() {
     <div class="save-export-card save-confirm-card">
       <h2 class="save-export-title">Load this pot?</h2>
       <p class="save-export-hint">
-        A save from the photo you showed was recognised. Load it back onto
-        the booth pot?
+        Load this saved pot back onto the studio wheel? Your current pot will be replaced.
       </p>
       <div class="save-confirm-id"></div>
       <div class="save-confirm-actions">

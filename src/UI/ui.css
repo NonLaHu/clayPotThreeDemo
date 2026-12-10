@@ -1159,6 +1159,55 @@ body.mode-mobile #debug-cam-box {
   background: #d87c46;
 }
 
+.hand-cursor.universal .hand-cursor-dot {
+  background: #ef4444;
+  box-shadow: 0 0 12px rgba(239, 68, 68, 0.9);
+}
+
+.hand-cursor.universal.hovering .hand-cursor-dot {
+  background: #10b981;
+  box-shadow: 0 0 14px rgba(16, 185, 129, 0.95);
+}
+
+.hud-btn.hand-hover,
+.hud-icon-btn.hand-hover,
+.hud-menu-item.hand-hover,
+.touch-tool-btn.hand-hover,
+.measure-chip.hand-hover,
+.measure-row.hand-hover {
+  outline: none;
+  border-color: #10b981 !important;
+  box-shadow: 0 0 0 3px #10b981, 0 8px 20px rgba(16, 185, 129, 0.35) !important;
+  background: rgba(16, 185, 129, 0.22) !important;
+}
+
+.hud-color-swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 248, 220, 0.85);
+  box-shadow: 0 0 6px rgba(0, 0, 0, 0.4);
+  flex-shrink: 0;
+}
+
+.hud-pattern-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.14);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.hud-pattern-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
 .stage-confirm-btn.hand-hover {
   transform: scale(1.06);
   box-shadow: 0 0 0 3px #10b981, 0 10px 24px rgba(16, 185, 129, 0.35);
@@ -1187,10 +1236,12 @@ body.mode-mobile #debug-cam-box {
 }
 
 .hand-pattern-picker-card {
-  width: min(680px, calc(100vw - 24px));
-  max-height: 84dvh;
-  overflow-y: auto;
-  padding: 20px;
+  width: min(700px, calc(100vw - 24px));
+  max-height: 86dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 18px 20px;
   border-radius: 20px;
   background: linear-gradient(160deg, rgba(36, 28, 22, 0.96) 0%, rgba(20, 17, 14, 0.96) 100%);
   border: 1px solid rgba(255, 248, 220, 0.15);
@@ -1198,12 +1249,17 @@ body.mode-mobile #debug-cam-box {
   color: #fff8dc;
 }
 
+.hand-color-picker-card {
+  width: min(560px, calc(100vw - 24px));
+}
+
 .hand-pattern-picker-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 16px;
+  margin-bottom: 12px;
+  flex-shrink: 0;
 }
 
 .hand-pattern-picker-header h2 {
@@ -1228,6 +1284,7 @@ body.mode-mobile #debug-cam-box {
   font-weight: 600;
   cursor: pointer;
   transition: all 0.15s ease;
+  flex-shrink: 0;
 }
 
 .pattern-picker-close:hover,
@@ -1237,13 +1294,86 @@ body.mode-mobile #debug-cam-box {
   box-shadow: 0 0 0 3px #10b981;
 }
 
+/* Cursor-hover scroll zones (top & bottom of picker) */
+.picker-scroll-zone {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 11px 14px;
+  border-radius: 12px;
+  border: 1px dashed rgba(255, 248, 220, 0.24);
+  background: rgba(255, 248, 220, 0.06);
+  color: #e6d5c1;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+}
+
+.picker-scroll-zone.scroll-up {
+  margin-bottom: 10px;
+}
+
+.picker-scroll-zone.scroll-down {
+  margin-top: 10px;
+}
+
+.picker-scroll-arrow {
+  font-size: 12px;
+  line-height: 1;
+}
+
+.picker-scroll-zone:hover,
+.picker-scroll-zone.hand-hover,
+.picker-scroll-zone.scrolling {
+  background: rgba(16, 185, 129, 0.22);
+  border-style: solid;
+  border-color: #10b981;
+  color: #ffffff;
+  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.65);
+}
+
+.picker-scroll-zone.at-edge {
+  opacity: 0.32;
+}
+
+.hand-pattern-picker-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 4px 6px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 248, 220, 0.25) transparent;
+}
+
+.hand-color-picker-scroll {
+  max-height: min(340px, 48dvh);
+}
+
 .hand-pattern-picker-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
   gap: 10px;
 }
 
-.hand-pattern-card {
+.hand-color-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 480px) {
+  .hand-color-picker-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.hand-pattern-card,
+.hand-color-card {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1255,6 +1385,18 @@ body.mode-mobile #debug-cam-box {
   color: #f3f4f6;
   cursor: pointer;
   transition: all 0.15s ease;
+}
+
+.hand-color-card {
+  padding: 14px 10px;
+}
+
+.hand-color-swatch {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 248, 220, 0.28);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4), inset 0 2px 6px rgba(255, 255, 255, 0.22);
 }
 
 .hand-pattern-thumb {
@@ -1282,14 +1424,17 @@ body.mode-mobile #debug-cam-box {
 }
 
 .hand-pattern-card:hover,
-.hand-pattern-card.hand-hover {
+.hand-pattern-card.hand-hover,
+.hand-color-card:hover,
+.hand-color-card.hand-hover {
   transform: translateY(-2px);
   background: rgba(181, 101, 53, 0.22);
   border-color: #10b981;
   box-shadow: 0 0 0 3px #10b981;
 }
 
-.hand-pattern-card.selected {
+.hand-pattern-card.selected,
+.hand-color-card.selected {
   border-color: #fff8dc;
   background: rgba(181, 101, 53, 0.3);
 }

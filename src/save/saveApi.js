@@ -30,3 +30,13 @@ export async function fetchSave(id) {
   }
   return res.json();
 }
+
+// Lists metadata for all pots saved on the booth server (newest first).
+export async function listSaves() {
+  const res = await fetch("/api/saves");
+  if (!res.ok) {
+    throw new Error(`failed to list saves: ${res.status}`);
+  }
+  const data = await res.json();
+  return Array.isArray(data.saves) ? data.saves : [];
+}

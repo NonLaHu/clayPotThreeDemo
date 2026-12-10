@@ -6,6 +6,7 @@ import { formatSaveCode } from "./code.js";
 let choiceOverlay = null;
 let qrOverlay = null;
 let viewerOverlay = null;
+let loadChoiceOverlay = null;
 
 // ------------------------------------------------------------
 // Choice popup: QR Code | Print
@@ -153,6 +154,75 @@ function hideViewerOverlay() {
 }
 
 // ------------------------------------------------------------
+// Load choice popup: Overview | Load by Code
+// ------------------------------------------------------------
+
+function buildLoadChoiceOverlay() {
+  if (loadChoiceOverlay) return loadChoiceOverlay;
+
+  loadChoiceOverlay = document.createElement("div");
+  loadChoiceOverlay.id = "load-choice-overlay";
+  loadChoiceOverlay.className = "save-export";
+
+  loadChoiceOverlay.innerHTML = `
+    <div class="save-export-card">
+      <button class="save-export-close" type="button" aria-label="Close">&times;</button>
+      <h2 class="save-export-title">Load Progress</h2>
+      <p class="save-export-hint">
+        Browse all saved pots in an overview, or enter a save code directly.
+      </p>
+      <div class="export-choice-btns">
+        <button class="export-choice-btn" id="load-overview-btn" type="button">
+          <i data-feather="grid"></i>
+          <span>Overview</span>
+        </button>
+        <button class="export-choice-btn" id="load-code-btn" type="button">
+          <i data-feather="hash"></i>
+          <span>Load by Code</span>
+        </button>
+      </div>
+    </div>
+  `;
+
+  loadChoiceOverlay.addEventListener("click", (e) => {
+    if (e.target === loadChoiceOverlay) hideLoadChoiceOverlay();
+  });
+
+  loadChoiceOverlay
+    .querySelector(".save-export-close")
+    .addEventListener("click", hideLoadChoiceOverlay);
+
+  document.body.appendChild(loadChoiceOverlay);
+  return loadChoiceOverlay;
+}
+
+export function showLoadChoice({ onOverview, onLoadByCode }) {
+  const el = buildLoadChoiceOverlay();
+  el.classList.add("open");
+
+  if (window.feather) {
+    window.feather.replace();
+  }
+
+  el.querySelector("#load-overview-btn").onclick = () => {
+    hideLoadChoiceOverlay();
+    if (typeof onOverview === "function") onOverview();
+  };
+
+  el.querySelector("#load-code-btn").onclick = () => {
+    hideLoadChoiceOverlay();
+    if (typeof onLoadByCode === "function") onLoadByCode();
+  };
+
+  return () => hideLoadChoiceOverlay();
+}
+
+function hideLoadChoiceOverlay() {
+  if (!loadChoiceOverlay) return;
+  loadChoiceOverlay.classList.remove("open");
+}
+
+// ------------------------------------------------------------
 // QR code overlay (existing flow, unchanged)
 // ------------------------------------------------------------
 
@@ -237,4 +307,5 @@ export function hideOverlay() {
   hideChoiceOverlay();
   hideQROverlay();
   hideViewerOverlay();
+  hideLoadChoiceOverlay();
 }

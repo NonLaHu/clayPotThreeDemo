@@ -17,7 +17,7 @@ import {
 
 import {
   updateGestureHUD,
-  updatePatternSelectionUI,
+  updatePatternButtonUI,
 } from "../UI/ui.js";
 import {
   openPatternPicker,
@@ -26,6 +26,10 @@ import {
   updatePatternPickerHand,
   syncPatternPickerSelection,
 } from "../UI/patternPicker.js";
+import {
+  hideHandCursor,
+  updateUniversalHandCursor,
+} from "../UI/handCursor.js";
 
 
 const undoButton = document.getElementById("btn-undo");
@@ -40,7 +44,14 @@ let paintTexture = null;
 
 
 let lastStampTime = 0;
-const STAMP_COOLDOWN = 1000; // 1 second
+let stampBlockedUntil = 0;
+const STAMP_COOLDOWN = 500; // 0.5 second interval between stamps & after choosing pattern
+
+const drawNormal = new THREE.Vector3();
+
+function blockStampingFor(ms = STAMP_COOLDOWN) {
+  stampBlockedUntil = Math.max(stampBlockedUntil, performance.now() + ms);
+}
 
 const PAINT_RESOLUTION = 2048;
 
@@ -517,11 +528,10 @@ function setSelectedPattern(index) {
     selectedPattern
   );
 
-  // ⭐ Update HTML pattern panel & picker modal
-  updatePatternSelectionUI(
-    index
-  );
+  // Update HUD pattern button & picker modal
+  updatePatternButtonUI(selectedPattern);
   syncPatternPickerSelection(index);
+  blockStampingFor(STAMP_COOLDOWN);
 
   console.log(
     "Selected pattern:",
@@ -535,6 +545,11 @@ function setSelectedPattern(index) {
 // STAMP
 // ==========================================================
 export function stampPattern(hit, pot) {
+  const now = performance.now();
+  if (now < stampBlockedUntil) {
+    return false;
+  }
+
   if (
     !selectedPattern ||
     !patternTexture ||
@@ -630,6 +645,8 @@ export function stampPattern(hit, pot) {
   }
 
   paintTexture.needsUpdate = true;
+  lastStampTime = now;
+  blockStampingFor(STAMP_COOLDOWN);
 
   console.log(
     `Pattern started at UV X: ${hit.uv.x.toFixed(3)}`
@@ -663,10 +680,14 @@ export function openDrawPatternPicker() {
       setSelectedPattern(idx);
       patternPickerActive = false;
       state.draw.patternPickerActive = false;
+      lastPinch = true;
+      blockStampingFor(STAMP_COOLDOWN);
     },
     onClose: () => {
       patternPickerActive = false;
       state.draw.patternPickerActive = false;
+      lastPinch = true;
+      blockStampingFor(STAMP_COOLDOWN);
     },
   });
 }
@@ -674,6 +695,8 @@ export function openDrawPatternPicker() {
 export function closeDrawPatternPicker() {
   patternPickerActive = false;
   state.draw.patternPickerActive = false;
+  lastPinch = true;
+  blockStampingFor(STAMP_COOLDOWN);
   closePatternPicker();
 }
 
@@ -747,14 +770,17 @@ export function updateDrawHandInput({
   // PATTERN PICKER MODE (HAND CURSOR + PINCH TO SELECT)
   // ==========================================================
   if (patternPickerActive && isPatternPickerOpen()) {
-    lastPinch = false;
+    lastPinch = true;
 
     const hoveredPattern = updatePatternPickerHand(hand);
     const selectedIndex = state.draw.selectedPatternIndex;
     const selected = PATTERNS[selectedIndex];
-    const label = hoveredPattern
-      ? `Pinch: ${hoveredPattern.name || hoveredPattern.id}`
-      : `Current: ${selected?.name || selected?.id || "Pattern"}`;
+    let label = `Current: ${selected?.name || selected?.id || "Pattern"}`;
+    if (hoveredPattern && hoveredPattern.scrolling) {
+      label = hoveredPattern.scrolling === "up" ? "Scrolling Up..." : "Scrolling Down...";
+    } else if (hoveredPattern) {
+      label = `Pinch: ${hoveredPattern.name || hoveredPattern.id}`;
+    }
 
     updateGestureHUD(
       "Pattern Picker",
@@ -781,6 +807,10 @@ export function updateDrawHandInput({
     openPalm &&
     pinch <= 0.5
   ) {
+    hideHandCursor();
+    hideStampHighlight();
+    finger.visible = false;
+
     updateGestureHUD(
       "Open Palm",
       "Camera Rotation",
@@ -831,10 +861,6 @@ export function updateDrawHandInput({
     state.camera.maxVerticalAngle,
   );
 
-    
-
-
-
     return;
   }
 
@@ -858,25 +884,34 @@ export function updateDrawHandInput({
     raycaster.intersectObject(
       pot
     );
-  
+
   if (!hits.length) {
-  if (stampHighlight) {
-    stampHighlight.visible = false;
+    if (stampHighlight) {
+      stampHighlight.visible = false;
+    }
+
+    finger.visible = false;
+    lastPinch = false;
+
+    // Red dot exceeded outside pot -> show universal 2D hand cursor
+    updateUniversalHandCursor(hand);
+    return;
   }
-
-  finger.visible = false;
-  lastPinch = false;
-
-  return;
-}
 
 
   // ==========================================================
   // HIT
   // ==========================================================
 
+  hideHandCursor();
+
   const hit = hits[0];
 
+  if (hit.face) {
+    drawNormal.copy(hit.face.normal).transformDirection(pot.matrixWorld);
+    targetFinger.copy(hit.point).addScaledVector(drawNormal, 0.03);
+    finger.visible = true;
+  }
 
   updateStampHighlight(
     hit,
@@ -885,29 +920,22 @@ export function updateDrawHandInput({
 
 
   // ==========================================================
-  // PINCH → STAMP
+  // PINCH → STAMP (0.5s interval)
   // ==========================================================
-const pinchActive = pinch > 0.5;
+  const pinchActive = pinch > 0.5;
 
-if (pinchActive && !lastPinch) {
-  const now = performance.now();
-
-  // 1-second cooldown after stamping
-  if (now - lastStampTime >= STAMP_COOLDOWN) {
-    updateGestureHUD(
-      "Pinch",
-      "Pattern Stamped",
-      "Draw Room",
-      "check",
-    );
-
-    stampPattern(hit, pot);
-
-    lastStampTime = now;
+  if (pinchActive && !lastPinch) {
+    if (stampPattern(hit, pot)) {
+      updateGestureHUD(
+        "Pinch",
+        "Pattern Stamped",
+        "Draw Room",
+        "check",
+      );
+    }
   }
-}
 
-lastPinch = pinchActive;
+  lastPinch = pinchActive;
 }
 
 // ==========================================================

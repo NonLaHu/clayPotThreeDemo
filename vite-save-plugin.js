@@ -40,6 +40,63 @@ export function saveServerPlugin() {
         }
 
         // ------------------------------------------------------------
+        // GET /api/saves           -> list all saved pots (metadata)
+        // ------------------------------------------------------------
+        if (req.method === "GET" && url === "/api/saves") {
+          ensureSaveDir();
+          try {
+            const files = fs
+              .readdirSync(SAVE_DIR)
+              .filter((f) => f.endsWith(".json"));
+
+            const saves = [];
+
+            for (const filename of files) {
+              const id = filename.slice(0, -5);
+              if (!/^[A-Za-z0-9]+$/.test(id)) continue;
+
+              const fullPath = path.join(SAVE_DIR, filename);
+              const stat = fs.statSync(fullPath);
+              const hasPhoto = fs.existsSync(path.join(SAVE_DIR, `${id}.png`));
+
+              let createdAt = Math.round(stat.mtimeMs);
+              let creatorName = null;
+              let hasPatterns = false;
+
+              try {
+                const parsed = JSON.parse(fs.readFileSync(fullPath, "utf8"));
+                if (typeof parsed.createdAt === "number" && Number.isFinite(parsed.createdAt)) {
+                  createdAt = parsed.createdAt;
+                }
+                if (typeof parsed.creatorName === "string" && parsed.creatorName.trim()) {
+                  creatorName = parsed.creatorName.trim();
+                }
+                hasPatterns = Boolean(
+                  parsed.patterns && typeof parsed.patterns.canvasData === "string",
+                );
+              } catch {
+                // Keep stat-derived fallback metadata if a file is malformed
+              }
+
+              saves.push({
+                id,
+                createdAt,
+                creatorName,
+                hasPhoto,
+                photoUrl: hasPhoto ? `/s/${id}/photo.png` : null,
+                hasPatterns,
+              });
+            }
+
+            saves.sort((a, b) => b.createdAt - a.createdAt);
+            sendJSON(res, 200, { saves });
+          } catch (error) {
+            sendJSON(res, 500, { error: String(error && error.message) });
+          }
+          return;
+        }
+
+        // ------------------------------------------------------------
         // POST /api/saves          -> create a save record
         // ------------------------------------------------------------
         if (req.method === "POST" && url === "/api/saves") {

@@ -2,7 +2,7 @@ import { getPinchStrength } from "../interaction/gestures.js";
 
 const RING_CIRCUMFERENCE = 2 * Math.PI * 18;
 const PINCH_THRESHOLD = 0.55;
-const SELECT_COOLDOWN_MS = 450;
+const SELECT_COOLDOWN_MS = 500;
 
 let cursorEl = null;
 let progressCircle = null;
@@ -58,10 +58,54 @@ function findHoveredTarget(x, y, targets) {
   return null;
 }
 
-export function updateHandCursor(hand, targets = [], onPinchSelect) {
+function isElementInteractable(el) {
+  if (!el || !el.isConnected) return false;
+  if (el.disabled) return false;
+  const style = window.getComputedStyle(el);
+  if (
+    style.display === "none" ||
+    style.visibility === "hidden" ||
+    style.pointerEvents === "none" ||
+    Number(style.opacity) === 0
+  ) {
+    return false;
+  }
+  const rect = el.getBoundingClientRect();
+  return rect.width > 0 && rect.height > 0;
+}
+
+function getVisibleUniversalTargets() {
+  const selectors = [
+    "#hud-menu.open .hud-menu-item",
+    "#measure-dropup.open .measure-row",
+    "#ui-overlay .hud-controls > button",
+    "#ui-overlay .hud-menu-toggle",
+    "#ui-overlay .gesture-widget-icons button",
+    "#touch-toolbar .touch-tool-btn",
+    "#measure-chip",
+  ];
+
+  const targets = [];
+  const seen = new Set();
+
+  for (const selector of selectors) {
+    const nodes = document.querySelectorAll(selector);
+    for (const node of nodes) {
+      if (seen.has(node)) continue;
+      if (isElementInteractable(node)) {
+        seen.add(node);
+        targets.push(node);
+      }
+    }
+  }
+
+  return targets;
+}
+
+export function updateHandCursor(hand, targets = [], onPinchSelect, options = {}) {
   if (!Array.isArray(hand) || hand.length < 21 || !hand[8]) {
     hideHandCursor();
-    return { hovered: null, pinch: 0 };
+    return { hovered: null, pinch: 0, x: null, y: null };
   }
 
   const el = ensureCursorElement();
@@ -96,6 +140,7 @@ export function updateHandCursor(hand, targets = [], onPinchSelect) {
   }
   lastHoveredEl = hovered;
 
+  el.classList.toggle("universal", Boolean(options.universal));
   el.classList.toggle("hovering", Boolean(hovered));
   el.classList.toggle("pinching", pinch > PINCH_THRESHOLD);
 
@@ -115,14 +160,28 @@ export function updateHandCursor(hand, targets = [], onPinchSelect) {
 
   wasPinching = isPinching;
 
-  return { hovered, pinch };
+  return { hovered, pinch, x: cursorX, y: cursorY };
+}
+
+export function updateUniversalHandCursor(hand) {
+  const targets = getVisibleUniversalTargets();
+  return updateHandCursor(
+    hand,
+    targets,
+    (el) => {
+      if (el && typeof el.click === "function") {
+        el.click();
+      }
+    },
+    { universal: true },
+  );
 }
 
 export function hideHandCursor() {
   clearHover();
   if (cursorEl) {
     cursorEl.style.display = "none";
-    cursorEl.classList.remove("hovering", "pinching");
+    cursorEl.classList.remove("hovering", "pinching", "universal");
   }
   cursorX = null;
   cursorY = null;

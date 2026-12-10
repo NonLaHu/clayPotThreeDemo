@@ -50,7 +50,7 @@ const GESTURE_GUIDES = {
   [PAINT_ROOM]: [
     {
       title: "Touch / Mouse: Paint",
-      desc: "Pick a color below, then drag on the pot to paint bands",
+      desc: "Open Colors, pick a glaze, then drag on the pot to paint bands",
       mode: "both",
     },
     {
@@ -60,7 +60,7 @@ const GESTURE_GUIDES = {
     },
     {
       title: "Point Finger (Camera)",
-      desc: "Aim the paint height on the pot",
+      desc: "Aim on the pot, or move outside the pot to use the hand cursor",
       mode: "desktop",
     },
     {
@@ -70,7 +70,7 @@ const GESTURE_GUIDES = {
     },
     {
       title: "Spider-Man (Index + Pinky)",
-      desc: "Toggle the sunflower color picker",
+      desc: "Open Color Picker, point & pinch a color (hover ▲/▼ to scroll)",
       mode: "desktop",
     },
     {
@@ -87,7 +87,7 @@ const GESTURE_GUIDES = {
   [DRAW_ROOM]: [
     {
       title: "Touch / Mouse: Stamp",
-      desc: "Pick a pattern below (or tap All), then tap & release on the pot",
+      desc: "Open Patterns, pick a motif, then tap & release on the pot",
       mode: "both",
     },
     {
@@ -97,17 +97,17 @@ const GESTURE_GUIDES = {
     },
     {
       title: "Point Finger (Camera)",
-      desc: "Aim the pattern placement on the pot",
+      desc: "Aim on the pot, or move outside the pot to use the hand cursor",
       mode: "desktop",
     },
     {
       title: "Pinch (Thumb + Index)",
-      desc: "Stamp the selected pattern facing you",
+      desc: "Stamp the selected pattern facing you (0.5s interval)",
       mode: "desktop",
     },
     {
       title: "Spider-Man (Index + Pinky)",
-      desc: "Open Pattern Picker, then point & pinch a pattern",
+      desc: "Open Pattern Picker, point & pinch a pattern (hover ▲/▼ to scroll)",
       mode: "desktop",
     },
     {
@@ -160,6 +160,8 @@ export function initUI({
   onUndo,
   onGestureTest,
   onView3D,
+  onOpenColorPicker,
+  onOpenPatternPicker,
 }) {
   if (document.getElementById("ui-overlay")) return;
 
@@ -256,6 +258,32 @@ export function initUI({
         <span>Done</span>
       </button>
 
+
+      <!-- Colors (Paint Room) -->
+
+      <button
+        id="btn-colors"
+        class="hud-btn"
+        style="display: none;"
+        title="Open color picker"
+      >
+        <span id="hud-color-swatch" class="hud-color-swatch"></span>
+        <span>Colors</span>
+      </button>
+
+      <!-- Patterns (Draw Room) -->
+
+      <button
+        id="btn-patterns"
+        class="hud-btn"
+        style="display: none;"
+        title="Open pattern picker"
+      >
+        <span class="hud-pattern-thumb">
+          <img id="hud-pattern-img" src="" alt="" draggable="false" />
+        </span>
+        <span>Patterns</span>
+      </button>
 
       <!-- Undo -->
 
@@ -472,6 +500,16 @@ export function initUI({
       "click",
       onUndo,
     );
+  }
+
+  const colorsButton = document.getElementById("btn-colors");
+  if (colorsButton && onOpenColorPicker) {
+    colorsButton.addEventListener("click", onOpenColorPicker);
+  }
+
+  const patternsButton = document.getElementById("btn-patterns");
+  if (patternsButton && onOpenPatternPicker) {
+    patternsButton.addEventListener("click", onOpenPatternPicker);
   }
 
 
@@ -840,191 +878,35 @@ export function updateGestureGuide(
 }
 
 // =========================
-// Pattern Panel Initialization
+// Active Color & Pattern HUD Buttons
 // =========================
 
-let onPatternSelect = null;
-let onPatternPickerOpen = null;
-let currentPatternIndex = 0;
+export function updateColorButtonUI(colorObj) {
+  const swatch = document.getElementById("hud-color-swatch");
+  const btn = document.getElementById("btn-colors");
+  const hex = typeof colorObj === "string" ? colorObj : colorObj?.hex;
+  const name = typeof colorObj === "object" ? colorObj?.name : null;
 
-export function updatePatternSelectionUI(index) {
-  currentPatternIndex = index;
-
-  const patternOptions =
-    document.querySelectorAll(
-      ".pattern-image-placeholder"
-    );
-
-  patternOptions.forEach(
-    (option) => {
-      const optionIndex =
-        Number(
-          option.dataset.patternIndex
-        );
-
-      option.classList.toggle(
-        "selected",
-        optionIndex === index
-      );
-    }
-  );
-}
-
-export function setPatternSelectCallback(callback) {
-  onPatternSelect = callback;
-}
-
-export function setPatternPickerOpenCallback(callback) {
-  onPatternPickerOpen = callback;
-}
-export function initPatternPanel() {
-  const patternPanel =
-    document.getElementById(
-      "pattern-panel"
-    );
-
-  if (!patternPanel) {
-    return;
+  if (swatch && hex) {
+    swatch.style.background = hex;
   }
-
-  const patternGrid =
-    document.getElementById(
-      "pattern-grid"
-    );
-
-  if (!patternGrid) {
-    return;
-  }
-
-  // ==========================================================
-  // GENERATE PATTERN OPTIONS
-  // ==========================================================
-
-  patternGrid.innerHTML =
-    PATTERNS
-      .map(
-        (pattern, index) => `
-          <div
-            class="pattern-image-placeholder"
-            data-pattern-index="${index}"
-            title="${pattern.name || pattern.id}"
-          >
-            <img
-              src="${pattern.src}"
-              alt="${pattern.name || pattern.id}"
-              draggable="false"
-            />
-
-            <div class="placeholder-content">
-              <span>${pattern.name || pattern.id}</span>
-            </div>
-          </div>
-        `
-      )
-      .join("");
-
-
-  // ==========================================================
-  // COLLAPSIBLE SECTIONS
-  // ==========================================================
-
-  const sectionHeaders =
-    patternPanel.querySelectorAll(
-      ".pattern-section-header"
-    );
-
-  sectionHeaders.forEach(
-    (header) => {
-      header.addEventListener(
-        "click",
-        () => {
-          const section =
-            header.closest(
-              ".pattern-section"
-            );
-
-          section.classList.toggle(
-            "collapsed"
-          );
-        }
-      );
-    }
-  );
-
-
-  // ==========================================================
-  // PATTERN SELECTION
-  // ==========================================================
-
-  const patternOptions =
-    patternGrid.querySelectorAll(
-      ".pattern-image-placeholder"
-    );
-
-  patternOptions.forEach(
-    (option) => {
-      option.addEventListener(
-        "click",
-        () => {
-
-          const patternIndex =
-            Number(
-              option.dataset.patternIndex
-            );
-
-          updatePatternSelectionUI(
-            patternIndex
-          );
-
-          console.log(
-            "Pattern selected:",
-            patternIndex
-          );
-
-          if (
-            onPatternSelect &&
-            typeof onPatternSelect ===
-              "function"
-          ) {
-            onPatternSelect(
-              patternIndex
-            );
-          }
-        }
-      );
-    }
-  );
-
-
-  // ==========================================================
-  // SEE ALL
-  // ==========================================================
-
-  const seeAllBtn =
-    patternPanel.querySelector(
-      ".see-all-btn"
-    );
-
-  if (seeAllBtn) {
-    seeAllBtn.addEventListener(
-      "click",
-      () => {
-        if (typeof onPatternPickerOpen === "function") {
-          onPatternPickerOpen();
-        }
-      }
-    );
-  }
-
-
-  // ==========================================================
-  // FEATHER
-  // ==========================================================
-
-  if (window.feather) {
-    window.feather.replace();
+  if (btn && name) {
+    btn.title = `Color: ${name} (click to change)`;
   }
 }
+
+export function updatePatternButtonUI(patternObj) {
+  const img = document.getElementById("hud-pattern-img");
+  const btn = document.getElementById("btn-patterns");
+  if (img && patternObj?.src) {
+    img.src = patternObj.src;
+    img.alt = patternObj.name || patternObj.id || "";
+  }
+  if (btn && patternObj) {
+    btn.title = `Pattern: ${patternObj.name || patternObj.id} (click to change)`;
+  }
+}
+
 export function setCameraButtonState(active, available = true) {
   const btn = document.getElementById("btn-camera");
   if (!btn) return;
@@ -1083,6 +965,16 @@ export function updateStageUI(room = state.room) {
   const undoButton = document.getElementById("btn-undo");
   const backButton = document.getElementById("btn-back");
   const doneButton = document.getElementById("btn-done");
+  const colorsButton = document.getElementById("btn-colors");
+  const patternsButton = document.getElementById("btn-patterns");
+
+  if (colorsButton) {
+    colorsButton.style.display = room === PAINT_ROOM ? "inline-flex" : "none";
+  }
+
+  if (patternsButton) {
+    patternsButton.style.display = room === DRAW_ROOM ? "inline-flex" : "none";
+  }
 
   if (undoButton) {
     undoButton.style.display = room === DRAW_ROOM ? "inline-flex" : "none";
@@ -1100,87 +992,10 @@ export function updateStageUI(room = state.room) {
 }
 
 // =========================
-// Color Lock Timer UI
+// Thumbs Up Timer UI
 // =========================
 
 const TIMER_CIRCUMFERENCE = 2 * Math.PI * 45;
-
-let colorLockTimerElements = null;
-
-function getColorLockTimerElements() {
-  if (!colorLockTimerElements) {
-    const root = document.getElementById("color-lock-timer");
-    if (!root) return null;
-
-    colorLockTimerElements = {
-      root,
-      progressCircle: root.querySelector(".timer-progress"),
-      timerText: root.querySelector(".timer-text"),
-    };
-  }
-
-  return colorLockTimerElements;
-}
-
-export function createColorLockTimer() {
-  if (document.getElementById("color-lock-timer")) return;
-
-  const timerContainer = document.createElement("div");
-  timerContainer.id = "color-lock-timer";
-  timerContainer.className = "color-lock-timer";
-  
-  timerContainer.innerHTML = `
-    <svg class="timer-circle" viewBox="0 0 100 100">
-      <circle class="timer-bg" cx="50" cy="50" r="45"></circle>
-      <circle class="timer-progress" cx="50" cy="50" r="45"></circle>
-    </svg>
-    <div class="timer-text">5</div>
-  `;
-  
-  document.body.appendChild(timerContainer);
-  colorLockTimerElements = null;
-}
-
-export function showColorLockTimer() {
-  const timer = getColorLockTimerElements();
-  if (timer && timer.root.style.display !== "flex") {
-    timer.root.style.display = "flex";
-  }
-}
-
-export function hideColorLockTimer() {
-  const timer = getColorLockTimerElements();
-  if (timer && timer.root.style.display !== "none") {
-    timer.root.style.display = "none";
-  }
-}
-
-export function updateColorLockTimer(progress) {
-  const timer = getColorLockTimerElements();
-  if (!timer) return;
-
-  const { progressCircle, timerText } = timer;
-
-  // Update circular progress (stroke-dasharray: circumference, stroke-dashoffset)
-  if (progressCircle) {
-    const offset = TIMER_CIRCUMFERENCE * (1 - progress);
-    progressCircle.style.strokeDashoffset = offset;
-  }
-
-  // Update countdown text using actual duration from state
-  if (timerText) {
-    const durationSeconds = state.paint.colorLockDuration / 1000;
-    const remainingSeconds = Math.ceil(durationSeconds * (1 - progress));
-
-    if (timerText.textContent !== String(remainingSeconds)) {
-      timerText.textContent = remainingSeconds;
-    }
-  }
-}
-
-// =========================
-// Thumbs Up Timer UI
-// =========================
 
 let thumbsUpTimerElements = null;
 

@@ -9,7 +9,9 @@ import {
   updateGestureGuide,
   updateToolbarForRoom,
 } from "../UI/ui.js";
+import { hideHandCursor } from "../UI/handCursor.js";
 import { paintHighlight } from "../scene/create.js";
+import { closePaintColorPicker } from "../paint/paintController.js";
 import {
   hideStampHighlight,
   closeDrawPatternPicker,
@@ -52,17 +54,16 @@ export function transitionToPaintRoom() {
   }
 
   return runTransition(() => {
-    const colorSelector = document.getElementById("color-selector");
     const paintingControls = document.getElementById("painting-controls");
     const paintingDoneButton = document.getElementById("painting-done-button");
 
+    hideHandCursor();
     state.rooms.sculptingEnvironmentGroup.visible = false;
     state.rooms.paintingEnvironmentGroup.visible = true;
 
     updateWheelSound(0);
     stopSculptSound();
 
-    if (colorSelector) colorSelector.classList.add("visible");
     if (paintingControls) paintingControls.classList.add("visible");
     if (paintingDoneButton) paintingDoneButton.classList.add("visible");
 
@@ -80,21 +81,18 @@ export function transitionToDrawRoom() {
   }
 
   return runTransition(() => {
-    const colorSelector = document.getElementById("color-selector");
     const paintingControls = document.getElementById("painting-controls");
     const paintingDoneButton = document.getElementById("painting-done-button");
     const drawControls = document.getElementById("draw-controls");
-    const patternPanel = document.getElementById("pattern-panel");
 
     paintHighlight.visible = false;
-    state.paint.colorPickerActive = false;
+    closePaintColorPicker();
+    hideHandCursor();
 
-    if (colorSelector) colorSelector.classList.remove("visible");
     if (paintingControls) paintingControls.classList.remove("visible");
     if (paintingDoneButton) paintingDoneButton.classList.remove("visible");
 
     if (drawControls) drawControls.classList.add("visible");
-    if (patternPanel) patternPanel.classList.add("visible");
 
     state.room = ROOM_STATE.DRAW_ROOM;
     updateStageUI(ROOM_STATE.DRAW_ROOM);
@@ -110,23 +108,20 @@ export function transitionToPaintFromDraw() {
   }
 
   return runTransition(() => {
-    const colorSelector = document.getElementById("color-selector");
     const paintingControls = document.getElementById("painting-controls");
     const paintingDoneButton = document.getElementById("painting-done-button");
     const drawControls = document.getElementById("draw-controls");
-    const patternPanel = document.getElementById("pattern-panel");
 
     hideStampHighlight();
     closeDrawPatternPicker();
+    hideHandCursor();
     paintHighlight.visible = false;
 
     if (drawControls) drawControls.classList.remove("visible");
-    if (patternPanel) patternPanel.classList.remove("visible");
 
     state.rooms.sculptingEnvironmentGroup.visible = false;
     state.rooms.paintingEnvironmentGroup.visible = true;
 
-    if (colorSelector) colorSelector.classList.add("visible");
     if (paintingControls) paintingControls.classList.add("visible");
     if (paintingDoneButton) paintingDoneButton.classList.add("visible");
 
@@ -144,14 +139,13 @@ export function transitionToSculptFromPaint() {
   }
 
   return runTransition(() => {
-    const colorSelector = document.getElementById("color-selector");
     const paintingControls = document.getElementById("painting-controls");
     const paintingDoneButton = document.getElementById("painting-done-button");
 
     paintHighlight.visible = false;
-    state.paint.colorPickerActive = false;
+    closePaintColorPicker();
+    hideHandCursor();
 
-    if (colorSelector) colorSelector.classList.remove("visible");
     if (paintingControls) paintingControls.classList.remove("visible");
     if (paintingDoneButton) paintingDoneButton.classList.remove("visible");
 

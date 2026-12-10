@@ -15,6 +15,11 @@ import {
   openDrawPatternPicker,
   closeDrawPatternPicker,
 } from "./draw/drawController.js";
+import {
+  openPaintColorPicker,
+  closePaintColorPicker,
+} from "./paint/paintController.js";
+import { hideHandCursor } from "./UI/handCursor.js";
 
 import {
   initDebug,
@@ -29,6 +34,7 @@ import {
   ROOM_STATE,
   PAINT,
   COLOR,
+  COLOR_PALETTE,
   CLAY_POT,
   SCULPT,
   COLOR_COUNT,
@@ -54,16 +60,11 @@ import {
   initUI,
   updateGestureHUD,
   updateGestureGuide,
-  initPatternPanel,
-  setPatternSelectCallback,
-  setPatternPickerOpenCallback,
+  updateColorButtonUI,
+  updatePatternButtonUI,
   setCameraButtonState,
   setVersionButtonState,
   updateStageUI,
-  createColorLockTimer,
-  showColorLockTimer,
-  hideColorLockTimer,
-  updateColorLockTimer,
   createThumbsUpTimer,
   showThumbsUpTimer,
   hideThumbsUpTimer,
@@ -446,7 +447,9 @@ async function applyAppMode(mode, { startCam = true } = {}) {
     stopCamera();
     closeGestureTest();
     closeStageConfirm();
+    closePaintColorPicker();
     closeDrawPatternPicker();
+    hideHandCursor();
   } else if (startCam && state.input.cameraAvailable && !state.input.cameraActive) {
     await enableCameraAndHand();
   }
@@ -485,9 +488,7 @@ initUI({
 
   // LOAD PROGRESS
   onLoad: () => {
-    saveFlow.loadByCode().catch((error) => {
-      console.error("Load progress failed:", error);
-    });
+    saveFlow.loadProgress();
   },
 
   // SOUND
@@ -534,30 +535,27 @@ initUI({
       console.error("Open 3D viewer failed:", error);
     });
   },
+
+  // COLOR PICKER (Paint Room)
+  onOpenColorPicker: () => {
+    openPaintColorPicker();
+  },
+
+  // PATTERN PICKER (Draw Room)
+  onOpenPatternPicker: () => {
+    openDrawPatternPicker();
+  },
 });
 
-// Initialize pattern panel
-initPatternPanel();
-
-// Initialize color lock timer UI
-createColorLockTimer();
+// Sync initial color / pattern button previews
+updateColorButtonUI(COLOR_PALETTE[state.paint.selectedColorIndex] || COLOR_PALETTE[0]);
+updatePatternButtonUI(PATTERNS[state.draw.selectedPatternIndex] || PATTERNS[0]);
 
 // Initialize thumbs up timer UI
 createThumbsUpTimer();
 
 // Initialize measurements readout
 createMeasurementsReadout();
-
-// Set up pattern selection callback (will be called after scene is ready)
-setPatternSelectCallback((patternIndex) => {
-  if (patternScene) {
-    selectPattern(patternIndex, patternScene);
-  }
-});
-
-setPatternPickerOpenCallback(() => {
-  openDrawPatternPicker();
-});
 
 // POINTER / TOUCH SCULPTING, PAINTING, STAMPING, ORBIT
 let pointerSculptUntil = 0;
@@ -634,72 +632,6 @@ async function setup() {
 
 initDebug();
 setup();
-
-// PAINTING UI
-const transitionOverlay = document.getElementById("transition-overlay");
-const colorSelector = document.getElementById("color-selector");
-const paintingControls = document.getElementById("painting-controls");
-const paintingDoneButton = document.getElementById("painting-done-button");
-const sunflowerWheel = document.querySelector(".sunflower-wheel");
-const petalColors = [
-  0xff4500, 0xdc143c, 0xffd700, 0x808000, 0x87ceeb, 0x008080, 0x4b0082,
-  0x800080, 0xe6e6fa, 0x4a3728, 0x36454f, 0xfff8dc,
-];
-
-// PAINTING DONE
-if (paintingDoneButton) {
-  paintingDoneButton.addEventListener("click", () => {
-    console.log("Painting complete");
-  });
-}
-
-// COLOR SELECTOR
-if (sunflowerWheel) {
-  petalColors.forEach((color, index) => {
-    const petal = document.createElement("div");
-    petal.className = "petal";
-    petal.style.backgroundColor = COLOR[index];
-    petal.dataset.color = COLOR[index];
-    const angle = (index / petalColors.length) * Math.PI * 2;
-    const radius = 70;
-    const x = 100 + Math.cos(angle) * radius - 20;
-    const y = 100 + Math.sin(angle) * radius - 30;
-    petal.style.left = x + "px";
-    petal.style.top = y + "px";
-    petal.style.transform = `rotate(${angle + Math.PI / 2}rad)`;
-    petal.addEventListener("click", () => {
-      document.querySelectorAll(".petal").forEach((p) => {
-        p.classList.remove("selected");
-      });
-      petal.classList.add("selected");
-      state.paint.selectedColor = COLOR[index];
-      const center = document.querySelector(".sunflower-center");
-      if (center) {
-        center.style.background = `radial-gradient(
-                circle,
-                ${state.paint.selectedColor} 0%,
-                ${adjustColorBrightness(state.paint.selectedColor, -20)} 100%
-              )`;
-      }
-      const preview = document.querySelector(".color-preview");
-      if (preview) {
-        preview.style.background = state.paint.selectedColor;
-      }
-    });
-    sunflowerWheel.appendChild(petal);
-  });
-}
-
-// INITIAL COLOR PREVIEW
-const sunflowerCenter = document.querySelector(".sunflower-center");
-
-if (sunflowerCenter) {
-  sunflowerCenter.style.background = `radial-gradient(
-      circle,
-      ${state.paint.selectedColor} 0%,
-      #8B4513 100%
-    )`;
-}
 
 // CLAY UPDATE
 function updateClay() {
@@ -782,38 +714,31 @@ function animate() {
     });
 
     finger.position.lerp(targetFinger, 0.2);
-  } else if (!state.input.pointerActive) {
-    state.sculpt.lastHeightY = null;
-    state.sculpt.pinchActive = false;
-    if (!state.input.cameraActive || state.input.appMode === "mobile") {
-      finger.visible = false;
-    } else {
-      clearDebugHand();
-    }
-    if (isStageConfirmOpen()) {
-      updateGestureHUD("Confirm Stage", "Select Yes or No", getRoomHudLabel(state.room), "help-circle");
-    } else {
-      const useCamLabel = state.input.appMode === "desktop" && state.input.cameraActive;
-      updateGestureHUD(
-        useCamLabel ? "No Gesture" : "Touch Mode",
-        useCamLabel ? "Waiting..." : "Drag pot or orbit",
-        getRoomHudLabel(state.room),
-        useCamLabel ? "activity" : "smartphone",
-      );
-    }
-    if (performance.now() > pointerSculptUntil) {
-      stopSculptSound();
-    }
-  }
-
-  // COLOR LOCK TIMER UPDATE
-  if (state.paint.colorPickerActive && state.paint.colorLockActive && state.paint.colorLockStartTime) {
-    const elapsed = performance.now() - state.paint.colorLockStartTime;
-    const progress = Math.min(elapsed / state.paint.colorLockDuration, 1);
-    showColorLockTimer();
-    updateColorLockTimer(progress);
   } else {
-    hideColorLockTimer();
+    hideHandCursor();
+    if (!state.input.pointerActive) {
+      state.sculpt.lastHeightY = null;
+      state.sculpt.pinchActive = false;
+      if (!state.input.cameraActive || state.input.appMode === "mobile") {
+        finger.visible = false;
+      } else {
+        clearDebugHand();
+      }
+      if (isStageConfirmOpen()) {
+        updateGestureHUD("Confirm Stage", "Select Yes or No", getRoomHudLabel(state.room), "help-circle");
+      } else {
+        const useCamLabel = state.input.appMode === "desktop" && state.input.cameraActive;
+        updateGestureHUD(
+          useCamLabel ? "No Gesture" : "Touch Mode",
+          useCamLabel ? "Waiting..." : "Drag pot or orbit",
+          getRoomHudLabel(state.room),
+          useCamLabel ? "activity" : "smartphone",
+        );
+      }
+      if (performance.now() > pointerSculptUntil) {
+        stopSculptSound();
+      }
+    }
   }
 
   // THUMBS UP TIMER UPDATE -> open confirmation modal with hand cursor Yes/No

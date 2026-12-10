@@ -1,6 +1,6 @@
 // core/state.js
 
-import { ROOM_STATE } from "./constants.js";
+import { ROOM_STATE, COLOR } from "./constants.js";
 import * as THREE from "three";
 
 
@@ -39,13 +39,8 @@ camera: {
   paint: {
     colorPickerActive: false,
     lastSpiderSign: false,
-    colorPickerAngle: 0,
-    selectedColor: "#B56535",
+    selectedColor: COLOR[0],
     selectedColorIndex: 0,
-    colorLockStartTime: null,
-    colorLockActive: false,
-    colorLockDuration: 3000,
-    lastLockedColorIndex: null,
   },
 
   rooms : {

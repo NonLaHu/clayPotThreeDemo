@@ -1,8 +1,14 @@
 import { createSave, uploadPhoto, fetchSave } from "./saveApi.js";
 import { renderPoster } from "./poster.js";
-import { showSaveExport, showExportChoice, showViewerChoice } from "./exportOverlay.js";
+import {
+  showSaveExport,
+  showExportChoice,
+  showViewerChoice,
+  showLoadChoice,
+} from "./exportOverlay.js";
 import { showLoadConfirm } from "./loadConfirm.js";
 import { showLoadCode } from "./loadCode.js";
+import { showSaveOverview } from "./saveOverview.js";
 import { codeToId } from "./code.js";
 import { capturePotState } from "./restorePot.js";
 import { printPoster } from "./printPoster.js";
@@ -30,6 +36,47 @@ export function createSaveFlow(options) {
     boothLabel = "Exhibition",
   } = options;
 
+  async function loadSaveById(id) {
+    let save;
+
+    try {
+      save = await fetchSave(id);
+    } catch {
+      throw new Error(
+        "No save found with that code. Check the code on your poster and try again.",
+      );
+    }
+
+    const confirmed = await showLoadConfirm({ id: save.id });
+
+    if (!confirmed) {
+      return false;
+    }
+
+    if (typeof onRestore === "function") {
+      onRestore(save);
+    }
+
+    return true;
+  }
+
+  function loadByCode() {
+    return showLoadCode({
+      onLoad: async (rawCode) => loadSaveById(codeToId(rawCode)),
+    });
+  }
+
+  function loadOverview() {
+    return showSaveOverview({
+      onSelect: (id) => loadSaveById(id),
+      onSwitchToCode: () => {
+        loadByCode().catch((error) => {
+          console.error("Load progress by code failed:", error);
+        });
+      },
+    });
+  }
+
   return {
     async exportCurrentWork() {
       showExportChoice({
@@ -49,35 +96,22 @@ export function createSaveFlow(options) {
       });
     },
 
-    loadByCode() {
-      return showLoadCode({
-        onLoad: async (rawCode) => {
-          const id = codeToId(rawCode);
-
-          let save;
-
-          try {
-            save = await fetchSave(id);
-          } catch {
-            throw new Error(
-              "No save found with that code. Check the code on your poster and try again.",
-            );
-          }
-
-          const confirmed = await showLoadConfirm({ id: save.id });
-
-          if (!confirmed) {
-            return false;
-          }
-
-          if (typeof onRestore === "function") {
-            onRestore(save);
-          }
-
-          return true;
+    loadProgress() {
+      return showLoadChoice({
+        onOverview: () => {
+          loadOverview();
+        },
+        onLoadByCode: () => {
+          loadByCode().catch((error) => {
+            console.error("Load progress by code failed:", error);
+          });
         },
       });
     },
+
+    loadOverview,
+
+    loadByCode,
 
     // Opens the standalone 3D viewer page. Asks first whether to view the
     // current pot (saves it on the fly, then opens it) or load a saved pot by
@@ -151,7 +185,7 @@ async function exportQR({ renderer, scene, camera, geometry, getCameraAngle, get
 
   const angle = getCameraAngle();
   const state = capturePotState(geometry, getPatternState?.());
-  const { id } = await createSave({ ...state, angle });
+  const { id } = await createSave({ ...state, angle, creatorName });
   const poster = await renderPoster({ renderer, scene, camera, id, boothLabel, creatorName });
   await uploadPhoto(id, poster);
   showSaveExport({ id });
@@ -165,7 +199,7 @@ async function exportPrint({ renderer, scene, camera, geometry, getCameraAngle, 
 
   const angle = getCameraAngle();
   const state = capturePotState(geometry, getPatternState?.());
-  await createSave({ ...state, angle });
+  await createSave({ ...state, angle, creatorName });
   await printPoster({ renderer, scene, camera, creatorName });
 }
 

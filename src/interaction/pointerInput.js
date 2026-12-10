@@ -132,6 +132,11 @@ export function initPointerInput({
     lastX = e.clientX;
     lastY = e.clientY;
 
+    if (state.showcase.active) {
+      gestureMode = "orbit";
+      return;
+    }
+
     const effectiveSculptMode = e.shiftKey ? "height" : state.input.sculptMode;
 
     if (state.room === ROOM_STATE.SCULPT_ROOM && effectiveSculptMode === "orbit") {
@@ -169,7 +174,7 @@ export function initPointerInput({
     if (state.room === ROOM_STATE.PAINT_ROOM) {
       gestureMode = "paint";
       const paintY = THREE.MathUtils.clamp(hit.point.y, 0, CLAY_POT.MAX_HEIGHT);
-      updatePaintHighlight(paintY);
+      updatePaintHighlight(paintY, geometry);
       paintHighlight.visible = true;
       paintHorizontalRing(paintY, geometry);
       updateFingerPointer(hit, pot, targetFinger, finger);
@@ -207,6 +212,7 @@ export function initPointerInput({
 
       if (metrics.dist > 5 && prevPinchDist > 5) {
         const ratio = prevPinchDist / metrics.dist;
+        state.showcase.targetRadius = null;
         state.camera.radius = THREE.MathUtils.clamp(
           state.camera.radius * ratio,
           3,
@@ -264,7 +270,7 @@ export function initPointerInput({
       const hit = raycastPot(e.clientX, e.clientY);
       if (hit) {
         const paintY = THREE.MathUtils.clamp(hit.point.y, 0, CLAY_POT.MAX_HEIGHT);
-        updatePaintHighlight(paintY);
+        updatePaintHighlight(paintY, geometry);
         paintHighlight.visible = true;
         paintHorizontalRing(paintY, geometry);
         updateFingerPointer(hit, pot, targetFinger, finger);
@@ -328,6 +334,7 @@ export function initPointerInput({
     "wheel",
     (e) => {
       e.preventDefault();
+      state.showcase.targetRadius = null;
       state.camera.radius = THREE.MathUtils.clamp(
         state.camera.radius + e.deltaY * 0.002,
         3,

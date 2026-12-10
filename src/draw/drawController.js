@@ -70,6 +70,8 @@ const MAX_UNDO_STEPS = 20;
 
 let patternPickerActive = false;
 let lastSpiderSign = false;
+let spiderHoldFrames = 0;
+const SPIDER_HOLD_FRAMES = 4;
 let lastPinch = false;
 
 // ==========================================================
@@ -741,12 +743,15 @@ export function updateDrawHandInput({
 
 
   // ==========================================================
-  // SPIDER-MAN SIGN → TOGGLE PATTERN PICKER
+  // SPIDER-MAN SIGN → TOGGLE PATTERN PICKER (4-frame debounce)
   // ==========================================================
-  if (
-    spiderSign &&
-    !lastSpiderSign
-  ) {
+  if (spiderSign) {
+    spiderHoldFrames++;
+  } else {
+    spiderHoldFrames = 0;
+  }
+
+  if (spiderHoldFrames === SPIDER_HOLD_FRAMES) {
     if (patternPickerActive || isPatternPickerOpen()) {
       closeDrawPatternPicker();
     } else {

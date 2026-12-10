@@ -75,6 +75,29 @@ export function closePaintColorPicker() {
 const paintTargetColor = new THREE.Color();
 const paintCurrentColor = new THREE.Color();
 
+const MAX_PAINT_UNDO = 20;
+const PAINT_STROKE_GAP_MS = 450;
+const paintColorHistory = [];
+let lastPaintStrokeTime = 0;
+
+export function undoPaintColor(geometry) {
+  if (paintColorHistory.length === 0 || !geometry?.attributes?.color) {
+    return false;
+  }
+
+  const previous = paintColorHistory.pop();
+  const colors = geometry.attributes.color;
+  const count = Math.min(previous.length, colors.array.length);
+
+  for (let i = 0; i < count; i++) {
+    colors.array[i] = previous[i];
+  }
+
+  colors.needsUpdate = true;
+  lastPaintStrokeTime = 0;
+  return true;
+}
+
 export function paintHorizontalRing(centerY, geometry) {
   // Only suppress painting during the 0.5s window right after choosing a color;
   // continuous painting has zero interval delay.
@@ -84,6 +107,16 @@ export function paintHorizontalRing(centerY, geometry) {
 
   const colors = geometry.attributes.color;
   const positions = geometry.attributes.position;
+
+  const now = performance.now();
+  if (now - lastPaintStrokeTime > PAINT_STROKE_GAP_MS) {
+    paintColorHistory.push(new Float32Array(colors.array));
+    if (paintColorHistory.length > MAX_PAINT_UNDO) {
+      paintColorHistory.shift();
+    }
+  }
+  lastPaintStrokeTime = now;
+
   const clampedY = THREE.MathUtils.clamp(centerY, 0, CLAY_POT.MAX_HEIGHT);
 
   // Constant for every vertex; hoisted out of the hot loop.
@@ -130,10 +163,34 @@ export function updateFingerPointer(hit, pot, targetFinger, finger) {
   finger.visible = true;
 }
 
-export function updatePaintHighlight(y) {
+export function updatePaintHighlight(y, geometry = null) {
   const clampedY = THREE.MathUtils.clamp(y, 0.1, CLAY_POT.MAX_HEIGHT - 0.1);
   paintHighlight.position.set(0, clampedY, 0);
+
+  if (geometry?.attributes?.position) {
+    const pos = geometry.attributes.position;
+    let maxRadius = 0;
+    for (let i = 0; i < pos.count; i++) {
+      if (Math.abs(pos.getY(i) - clampedY) <= PAINT.RADIUS) {
+        const r = Math.hypot(pos.getX(i), pos.getZ(i));
+        if (r > maxRadius) {
+          maxRadius = r;
+        }
+      }
+    }
+    if (maxRadius > 0) {
+      const scale = (maxRadius + 0.03) / 0.76;
+      paintHighlight.scale.set(scale, 1, scale);
+    } else {
+      paintHighlight.scale.set(1, 1, 1);
+    }
+  } else {
+    paintHighlight.scale.set(1, 1, 1);
+  }
 }
+
+let spiderHoldFrames = 0;
+const SPIDER_HOLD_FRAMES = 4;
 
 // PAINTING HAND INPUT
 export function updatePaintingHandInput({
@@ -154,10 +211,16 @@ export function updatePaintingHandInput({
   const spiderSign = isSpiderManSign(hand);
 
   // ==========================================================
-  // SPIDER-MAN SIGN → TOGGLE COLOR PICKER
+  // SPIDER-MAN SIGN → TOGGLE COLOR PICKER (4-frame debounce)
   // ==========================================================
 
-  if (spiderSign && !state.paint.lastSpiderSign) {
+  if (spiderSign) {
+    spiderHoldFrames++;
+  } else {
+    spiderHoldFrames = 0;
+  }
+
+  if (spiderHoldFrames === SPIDER_HOLD_FRAMES) {
     if (state.paint.colorPickerActive || isColorPickerOpen()) {
       closePaintColorPicker();
     } else {
@@ -277,7 +340,7 @@ export function updatePaintingHandInput({
   // SHOW PAINT AREA
   // ==========================================================
 
-  updatePaintHighlight(paintY);
+  updatePaintHighlight(paintY, geometry);
   paintHighlight.visible = true;
 
   // ==========================================================

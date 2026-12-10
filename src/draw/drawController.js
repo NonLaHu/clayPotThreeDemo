@@ -672,10 +672,9 @@ export function initDraw(
 
 }
 
-export function openDrawPatternPicker() {
-  patternPickerActive = true;
-  state.draw.patternPickerActive = true;
-  openPatternPicker({
+export function openDrawPatternPicker({ force = false } = {}) {
+  const opened = openPatternPicker({
+    force,
     onSelect: (idx) => {
       setSelectedPattern(idx);
       patternPickerActive = false;
@@ -690,14 +689,23 @@ export function openDrawPatternPicker() {
       blockStampingFor(STAMP_COOLDOWN);
     },
   });
+  if (!opened) {
+    return false;
+  }
+  patternPickerActive = true;
+  state.draw.patternPickerActive = true;
+  return true;
 }
 
-export function closeDrawPatternPicker() {
+export function closeDrawPatternPicker({ force = false } = {}) {
+  if (!closePatternPicker({ force })) {
+    return false;
+  }
   patternPickerActive = false;
   state.draw.patternPickerActive = false;
   lastPinch = true;
   blockStampingFor(STAMP_COOLDOWN);
-  closePatternPicker();
+  return true;
 }
 
 

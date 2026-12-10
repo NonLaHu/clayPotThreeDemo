@@ -447,8 +447,8 @@ async function applyAppMode(mode, { startCam = true } = {}) {
     stopCamera();
     closeGestureTest();
     closeStageConfirm();
-    closePaintColorPicker();
-    closeDrawPatternPicker();
+    closePaintColorPicker({ force: true });
+    closeDrawPatternPicker({ force: true });
     hideHandCursor();
   } else if (startCam && state.input.cameraAvailable && !state.input.cameraActive) {
     await enableCameraAndHand();

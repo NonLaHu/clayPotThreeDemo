@@ -3,6 +3,8 @@ import { state } from "../core/state.js";
 import { updateHandCursor, hideHandCursor } from "./handCursor.js";
 import { createPickerScrollController } from "./pickerScroll.js";
 
+const PICKER_TOGGLE_COOLDOWN_MS = 1000;
+
 let overlayEl = null;
 let scrollEl = null;
 let upZone = null;
@@ -12,6 +14,11 @@ let cards = [];
 let closeBtn = null;
 let onSelectCallback = null;
 let onCloseCallback = null;
+let lastToggleTime = -Infinity;
+
+function canToggle() {
+  return performance.now() - lastToggleTime >= PICKER_TOGGLE_COOLDOWN_MS;
+}
 
 function buildPicker() {
   if (overlayEl) {
@@ -94,7 +101,7 @@ function buildPicker() {
 
 function selectAndClose(index) {
   const cb = onSelectCallback;
-  closeColorPicker();
+  closeColorPicker({ force: true });
   if (typeof cb === "function") {
     cb(index);
   }
@@ -102,7 +109,9 @@ function selectAndClose(index) {
 
 function closeAndNotify() {
   const cb = onCloseCallback;
-  closeColorPicker();
+  if (!closeColorPicker()) {
+    return;
+  }
   if (typeof cb === "function") {
     cb();
   }
@@ -114,18 +123,35 @@ export function syncColorPickerSelection(index = state.paint.selectedColorIndex)
   });
 }
 
-export function openColorPicker({ onSelect, onClose } = {}) {
+export function openColorPicker({ onSelect, onClose, force = false } = {}) {
+  if (isColorPickerOpen()) {
+    return false;
+  }
+  if (!force && !canToggle()) {
+    return false;
+  }
+
   const el = buildPicker();
   onSelectCallback = onSelect || null;
   onCloseCallback = onClose || null;
   syncColorPickerSelection(state.paint.selectedColorIndex);
   el.classList.add("open");
+  lastToggleTime = performance.now();
   if (scrollController) {
     requestAnimationFrame(() => scrollController.syncEdgeState());
   }
+  return true;
 }
 
-export function closeColorPicker() {
+export function closeColorPicker({ force = false } = {}) {
+  if (!isColorPickerOpen()) {
+    hideHandCursor();
+    return true;
+  }
+  if (!force && !canToggle()) {
+    return false;
+  }
+
   hideHandCursor();
   if (scrollController) {
     scrollController.reset();
@@ -135,6 +161,8 @@ export function closeColorPicker() {
   if (overlayEl) {
     overlayEl.classList.remove("open");
   }
+  lastToggleTime = performance.now();
+  return true;
 }
 
 export function isColorPickerOpen() {

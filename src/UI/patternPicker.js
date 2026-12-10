@@ -3,6 +3,8 @@ import { state } from "../core/state.js";
 import { updateHandCursor, hideHandCursor } from "./handCursor.js";
 import { createPickerScrollController } from "./pickerScroll.js";
 
+const PICKER_TOGGLE_COOLDOWN_MS = 1000;
+
 let overlayEl = null;
 let scrollEl = null;
 let upZone = null;
@@ -12,6 +14,11 @@ let cards = [];
 let closeBtn = null;
 let onSelectCallback = null;
 let onCloseCallback = null;
+let lastToggleTime = -Infinity;
+
+function canToggle() {
+  return performance.now() - lastToggleTime >= PICKER_TOGGLE_COOLDOWN_MS;
+}
 
 function buildPicker() {
   if (overlayEl) {
@@ -96,7 +103,7 @@ function buildPicker() {
 
 function selectAndClose(index) {
   const cb = onSelectCallback;
-  closePatternPicker();
+  closePatternPicker({ force: true });
   if (typeof cb === "function") {
     cb(index);
   }
@@ -104,7 +111,9 @@ function selectAndClose(index) {
 
 function closeAndNotify() {
   const cb = onCloseCallback;
-  closePatternPicker();
+  if (!closePatternPicker()) {
+    return;
+  }
   if (typeof cb === "function") {
     cb();
   }
@@ -116,18 +125,35 @@ export function syncPatternPickerSelection(index = state.draw.selectedPatternInd
   });
 }
 
-export function openPatternPicker({ onSelect, onClose } = {}) {
+export function openPatternPicker({ onSelect, onClose, force = false } = {}) {
+  if (isPatternPickerOpen()) {
+    return false;
+  }
+  if (!force && !canToggle()) {
+    return false;
+  }
+
   const el = buildPicker();
   onSelectCallback = onSelect || null;
   onCloseCallback = onClose || null;
   syncPatternPickerSelection(state.draw.selectedPatternIndex);
   el.classList.add("open");
+  lastToggleTime = performance.now();
   if (scrollController) {
     requestAnimationFrame(() => scrollController.syncEdgeState());
   }
+  return true;
 }
 
-export function closePatternPicker() {
+export function closePatternPicker({ force = false } = {}) {
+  if (!isPatternPickerOpen()) {
+    hideHandCursor();
+    return true;
+  }
+  if (!force && !canToggle()) {
+    return false;
+  }
+
   hideHandCursor();
   if (scrollController) {
     scrollController.reset();
@@ -137,6 +163,8 @@ export function closePatternPicker() {
   if (overlayEl) {
     overlayEl.classList.remove("open");
   }
+  lastToggleTime = performance.now();
+  return true;
 }
 
 export function isPatternPickerOpen() {

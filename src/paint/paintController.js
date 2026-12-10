@@ -50,9 +50,9 @@ export function setSelectedColor(index) {
   blockPaintingFor(COLOR_SELECT_COOLDOWN);
 }
 
-export function openPaintColorPicker() {
-  state.paint.colorPickerActive = true;
-  openColorPicker({
+export function openPaintColorPicker({ force = false } = {}) {
+  const opened = openColorPicker({
+    force,
     onSelect: (idx) => {
       setSelectedColor(idx);
       state.paint.colorPickerActive = false;
@@ -63,12 +63,20 @@ export function openPaintColorPicker() {
       blockPaintingFor(COLOR_SELECT_COOLDOWN);
     },
   });
+  if (!opened) {
+    return false;
+  }
+  state.paint.colorPickerActive = true;
+  return true;
 }
 
-export function closePaintColorPicker() {
+export function closePaintColorPicker({ force = false } = {}) {
+  if (!closeColorPicker({ force })) {
+    return false;
+  }
   state.paint.colorPickerActive = false;
   blockPaintingFor(COLOR_SELECT_COOLDOWN);
-  closeColorPicker();
+  return true;
 }
 
 // PAINT CLAY — HORIZONTAL RING

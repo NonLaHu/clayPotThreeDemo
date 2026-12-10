@@ -86,7 +86,7 @@ export function transitionToDrawRoom() {
     const drawControls = document.getElementById("draw-controls");
 
     paintHighlight.visible = false;
-    closePaintColorPicker();
+    closePaintColorPicker({ force: true });
     hideHandCursor();
 
     if (paintingControls) paintingControls.classList.remove("visible");
@@ -113,7 +113,7 @@ export function transitionToPaintFromDraw() {
     const drawControls = document.getElementById("draw-controls");
 
     hideStampHighlight();
-    closeDrawPatternPicker();
+    closeDrawPatternPicker({ force: true });
     hideHandCursor();
     paintHighlight.visible = false;
 
@@ -143,7 +143,7 @@ export function transitionToSculptFromPaint() {
     const paintingDoneButton = document.getElementById("painting-done-button");
 
     paintHighlight.visible = false;
-    closePaintColorPicker();
+    closePaintColorPicker({ force: true });
     hideHandCursor();
 
     if (paintingControls) paintingControls.classList.remove("visible");

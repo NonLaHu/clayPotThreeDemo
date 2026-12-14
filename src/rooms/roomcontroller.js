@@ -158,3 +158,53 @@ export function transitionToSculptFromPaint() {
     updateToolbarForRoom(ROOM_STATE.SCULPT_ROOM);
   });
 }
+
+// DIRECT ROOM JUMP (Presenter hotkey: 1 / 2 / 3)
+export function jumpToRoom(targetRoom, { onBeforeEnterDraw } = {}) {
+  if (
+    targetRoom === state.room ||
+    (targetRoom !== ROOM_STATE.SCULPT_ROOM &&
+      targetRoom !== ROOM_STATE.PAINT_ROOM &&
+      targetRoom !== ROOM_STATE.DRAW_ROOM)
+  ) {
+    return false;
+  }
+
+  return runTransition(() => {
+    const paintingControls = document.getElementById("painting-controls");
+    const paintingDoneButton = document.getElementById("painting-done-button");
+    const drawControls = document.getElementById("draw-controls");
+
+    hideHandCursor();
+    hideStampHighlight();
+    closePaintColorPicker();
+    closeDrawPatternPicker();
+    paintHighlight.visible = false;
+    updateWheelSound(0);
+    stopSculptSound();
+
+    if (targetRoom === ROOM_STATE.DRAW_ROOM && onBeforeEnterDraw) {
+      onBeforeEnterDraw();
+    }
+
+    const isSculpt = targetRoom === ROOM_STATE.SCULPT_ROOM;
+    const isPaint = targetRoom === ROOM_STATE.PAINT_ROOM;
+    const isDraw = targetRoom === ROOM_STATE.DRAW_ROOM;
+
+    if (state.rooms.sculptingEnvironmentGroup) {
+      state.rooms.sculptingEnvironmentGroup.visible = isSculpt;
+    }
+    if (state.rooms.paintingEnvironmentGroup) {
+      state.rooms.paintingEnvironmentGroup.visible = isPaint || isDraw;
+    }
+
+    if (paintingControls) paintingControls.classList.toggle("visible", isPaint);
+    if (paintingDoneButton) paintingDoneButton.classList.toggle("visible", isPaint);
+    if (drawControls) drawControls.classList.toggle("visible", isDraw);
+
+    state.room = targetRoom;
+    updateStageUI(targetRoom);
+    updateGestureGuide(targetRoom, state.input.appMode);
+    updateToolbarForRoom(targetRoom);
+  });
+}

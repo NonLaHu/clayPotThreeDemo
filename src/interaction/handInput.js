@@ -9,6 +9,9 @@ import { isThumbsUpGesture, getPinchStrength } from "./gestures.js";
 import { isStageConfirmOpen, updateStageConfirmHand } from "../UI/stageConfirm.js";
 import { updateGestureHUD } from "../UI/ui.js";
 
+let thumbsUpFrames = 0;
+const THUMBS_UP_HOLD_FRAMES = 4;
+
 export function updateHandInput({
   hand,
   camera,
@@ -24,6 +27,7 @@ export function updateHandInput({
   // If the stage confirmation popup is open, let the hand control the cursor
   // to highlight and pinch Yes / No, pausing room sculpting/painting/stamping.
   if (isStageConfirmOpen()) {
+    thumbsUpFrames = 0;
     state.thumbsUp.thumbsUpActive = false;
     state.thumbsUp.thumbsUpStartTime = null;
     if (finger) {
@@ -34,7 +38,7 @@ export function updateHandInput({
     return;
   }
 
-  // Thumbs Up Detection for Done Confirmation Timer
+  // Thumbs Up Detection for Done Confirmation Timer (4-frame hold debounce)
   // Disable thumbs up when:
   // 1. Pinch strength is not 0.00 (user is actively pinching)
   // 2. In paint room color selection mode or draw room pattern picker mode
@@ -46,9 +50,15 @@ export function updateHandInput({
   
   if (shouldDetectThumbsUp) {
     const thumbsUpGesture = isThumbsUpGesture(hand);
+
+    if (thumbsUpGesture) {
+      thumbsUpFrames++;
+    } else {
+      thumbsUpFrames = 0;
+    }
     
-    if (thumbsUpGesture && !state.thumbsUp.thumbsUpActive) {
-      // Thumbs up detected - start timer
+    if (thumbsUpFrames >= THUMBS_UP_HOLD_FRAMES && !state.thumbsUp.thumbsUpActive) {
+      // Thumbs up held cleanly - start timer
       state.thumbsUp.thumbsUpStartTime = performance.now();
       state.thumbsUp.thumbsUpActive = true;
     } else if (!thumbsUpGesture && state.thumbsUp.thumbsUpActive) {
@@ -57,6 +67,7 @@ export function updateHandInput({
       state.thumbsUp.thumbsUpStartTime = null;
     }
   } else {
+    thumbsUpFrames = 0;
     // Reset thumbs up state when disabled (pinching or in color selection mode)
     if (state.thumbsUp.thumbsUpActive) {
       state.thumbsUp.thumbsUpActive = false;

@@ -2,6 +2,43 @@ import * as THREE from "three";
 import { SCULPT, CLAY_POT } from "../core/constants.js";
 import { state } from "../core/state.js";
 
+const MAX_SCULPT_UNDO = 20;
+const STROKE_GAP_MS = 450;
+const sculptHistory = [];
+let lastSculptTime = 0;
+
+export function pushSculptUndoSnapshot(clayPositions) {
+  if (!clayPositions) {
+    return;
+  }
+  sculptHistory.push(new Float32Array(clayPositions));
+  if (sculptHistory.length > MAX_SCULPT_UNDO) {
+    sculptHistory.shift();
+  }
+}
+
+export function undoSculpt(geometry, clayPositions) {
+  if (sculptHistory.length === 0 || !geometry?.attributes?.position) {
+    return false;
+  }
+
+  const previous = sculptHistory.pop();
+  const pos = geometry.attributes.position;
+  const count = Math.min(previous.length, pos.array.length);
+
+  for (let i = 0; i < count; i++) {
+    pos.array[i] = previous[i];
+    if (clayPositions) {
+      clayPositions[i] = previous[i];
+    }
+  }
+
+  pos.needsUpdate = true;
+  geometry.computeVertexNormals();
+  lastSculptTime = 0;
+  return true;
+}
+
 export function deformClay(
   geometry,
   clayPositions,
@@ -12,6 +49,12 @@ export function deformClay(
   if (!state.sculpt.point) {
     return;
   }
+
+  const now = performance.now();
+  if (now - lastSculptTime > STROKE_GAP_MS) {
+    pushSculptUndoSnapshot(clayPositions);
+  }
+  lastSculptTime = now;
 
   const pos = geometry.attributes.position;
 

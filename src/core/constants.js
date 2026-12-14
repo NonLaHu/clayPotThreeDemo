@@ -313,6 +313,50 @@ export const COLOR = COLOR_PALETTE.map((c) => c.hex);
 
 export const COLOR_COUNT = COLOR.length;
 
+// GLAZE FINISHES
+export const GLAZE_FINISHES = [
+  {
+    id: "matte",
+    name: "Raw Clay",
+    shortLabel: "Matte",
+    roughness: 0.92,
+    metalness: 0.0,
+    clearcoat: 0.0,
+    clearcoatRoughness: 0.4,
+    envMapIntensity: 0.0,
+  },
+  {
+    id: "satin",
+    name: "Satin Glaze",
+    shortLabel: "Satin",
+    roughness: 0.42,
+    metalness: 0.05,
+    clearcoat: 0.45,
+    clearcoatRoughness: 0.24,
+    envMapIntensity: 0.75,
+  },
+  {
+    id: "glossy",
+    name: "Glossy Ceramic",
+    shortLabel: "Glossy",
+    roughness: 0.14,
+    metalness: 0.05,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.06,
+    envMapIntensity: 1.25,
+  },
+  {
+    id: "metallic",
+    name: "Kiln Metallic",
+    shortLabel: "Metallic",
+    roughness: 0.22,
+    metalness: 0.72,
+    clearcoat: 0.65,
+    clearcoatRoughness: 0.12,
+    envMapIntensity: 1.55,
+  },
+];
+
 // HAND CONNECTIONS
 export const HAND_CONNECTIONS = [
   [0, 1],

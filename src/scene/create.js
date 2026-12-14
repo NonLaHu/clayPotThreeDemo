@@ -36,10 +36,13 @@ export function create() {
 
   geometry.setAttribute("color", new THREE.BufferAttribute(vertexColors, 3));
 
-  const material = new THREE.MeshStandardMaterial({
+  const material = new THREE.MeshPhysicalMaterial({
     color: 0xffffff,
     roughness: 0.92,
     metalness: 0,
+    clearcoat: 0,
+    clearcoatRoughness: 0.4,
+    envMapIntensity: 0,
     side: THREE.DoubleSide,
     vertexColors: true,
   });

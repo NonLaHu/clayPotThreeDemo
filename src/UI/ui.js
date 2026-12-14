@@ -162,6 +162,8 @@ export function initUI({
   onView3D,
   onOpenColorPicker,
   onOpenPatternPicker,
+  onGlazeCycle,
+  onShowcaseToggle,
 }) {
   if (document.getElementById("ui-overlay")) return;
 
@@ -285,6 +287,18 @@ export function initUI({
         <span>Patterns</span>
       </button>
 
+      <!-- Glaze Finish (Paint & Draw Rooms) -->
+
+      <button
+        id="btn-glaze"
+        class="hud-btn"
+        style="display: none;"
+        title="Cycle glaze finish (G)"
+      >
+        <span id="hud-glaze-swatch" class="hud-glaze-swatch" data-finish="matte"></span>
+        <span id="hud-glaze-label">Matte</span>
+      </button>
+
       <!-- Undo -->
 
       <button
@@ -394,6 +408,16 @@ export function initUI({
           >
             <i data-feather="box"></i>
             <span>3D Viewer</span>
+          </button>
+
+          <!-- Showcase Mode -->
+          <button
+            id="btn-showcase"
+            class="hud-menu-item"
+            title="Toggle Showcase Mode (S)"
+          >
+            <i data-feather="maximize"></i>
+            <span>Showcase Mode (S)</span>
           </button>
 
         </div>
@@ -510,6 +534,54 @@ export function initUI({
   const patternsButton = document.getElementById("btn-patterns");
   if (patternsButton && onOpenPatternPicker) {
     patternsButton.addEventListener("click", onOpenPatternPicker);
+  }
+
+  const glazeButton = document.getElementById("btn-glaze");
+  if (glazeButton && onGlazeCycle) {
+    glazeButton.addEventListener("click", onGlazeCycle);
+  }
+
+  const showcaseButton = document.getElementById("btn-showcase");
+  if (showcaseButton && onShowcaseToggle) {
+    showcaseButton.addEventListener("click", onShowcaseToggle);
+  }
+
+  // =========================
+  // Showcase Floating Bar
+  // =========================
+
+  if (!document.getElementById("showcase-bar")) {
+    const showcaseBar = document.createElement("div");
+    showcaseBar.id = "showcase-bar";
+    showcaseBar.className = "showcase-bar";
+    showcaseBar.innerHTML = `
+      <button id="showcase-glaze-btn" class="showcase-pill-btn" type="button" title="Cycle glaze finish (G)">
+        <span id="showcase-glaze-swatch" class="hud-glaze-swatch" data-finish="matte"></span>
+        <span id="showcase-glaze-label">Raw Clay</span>
+        <span class="showcase-key-hint">G</span>
+      </button>
+      <span class="showcase-divider"></span>
+      <button id="showcase-exit-btn" class="showcase-pill-btn" type="button" title="Exit Showcase Mode (S or Esc)">
+        <i data-feather="minimize"></i>
+        <span>Exit</span>
+        <span class="showcase-key-hint">S / Esc</span>
+      </button>
+    `;
+    document.body.appendChild(showcaseBar);
+
+    const showcaseGlazeBtn = document.getElementById("showcase-glaze-btn");
+    if (showcaseGlazeBtn && onGlazeCycle) {
+      showcaseGlazeBtn.addEventListener("click", onGlazeCycle);
+    }
+
+    const showcaseExitBtn = document.getElementById("showcase-exit-btn");
+    if (showcaseExitBtn && onShowcaseToggle) {
+      showcaseExitBtn.addEventListener("click", onShowcaseToggle);
+    }
+
+    if (window.feather) {
+      window.feather.replace();
+    }
   }
 
 
@@ -907,6 +979,34 @@ export function updatePatternButtonUI(patternObj) {
   }
 }
 
+export function updateGlazeButtonUI(preset) {
+  if (!preset) return;
+
+  const hudSwatch = document.getElementById("hud-glaze-swatch");
+  const hudLabel = document.getElementById("hud-glaze-label");
+  const hudBtn = document.getElementById("btn-glaze");
+
+  if (hudSwatch) {
+    hudSwatch.dataset.finish = preset.id;
+  }
+  if (hudLabel) {
+    hudLabel.textContent = preset.shortLabel || preset.name;
+  }
+  if (hudBtn) {
+    hudBtn.title = `Glaze: ${preset.name} (click or press G to cycle)`;
+  }
+
+  const showcaseSwatch = document.getElementById("showcase-glaze-swatch");
+  const showcaseLabel = document.getElementById("showcase-glaze-label");
+
+  if (showcaseSwatch) {
+    showcaseSwatch.dataset.finish = preset.id;
+  }
+  if (showcaseLabel) {
+    showcaseLabel.textContent = preset.name || preset.shortLabel;
+  }
+}
+
 export function setCameraButtonState(active, available = true) {
   const btn = document.getElementById("btn-camera");
   if (!btn) return;
@@ -967,6 +1067,7 @@ export function updateStageUI(room = state.room) {
   const doneButton = document.getElementById("btn-done");
   const colorsButton = document.getElementById("btn-colors");
   const patternsButton = document.getElementById("btn-patterns");
+  const glazeButton = document.getElementById("btn-glaze");
 
   if (colorsButton) {
     colorsButton.style.display = room === PAINT_ROOM ? "inline-flex" : "none";
@@ -976,8 +1077,23 @@ export function updateStageUI(room = state.room) {
     patternsButton.style.display = room === DRAW_ROOM ? "inline-flex" : "none";
   }
 
+  if (glazeButton) {
+    glazeButton.style.display =
+      room === PAINT_ROOM || room === DRAW_ROOM ? "inline-flex" : "none";
+  }
+
   if (undoButton) {
-    undoButton.style.display = room === DRAW_ROOM ? "inline-flex" : "none";
+    undoButton.style.display =
+      room === SCULPT_ROOM || room === PAINT_ROOM || room === DRAW_ROOM
+        ? "inline-flex"
+        : "none";
+    if (room === SCULPT_ROOM) {
+      undoButton.title = "Undo last sculpt (Z)";
+    } else if (room === PAINT_ROOM) {
+      undoButton.title = "Undo last paint (Z)";
+    } else {
+      undoButton.title = "Undo last pattern (Z)";
+    }
   }
 
   if (backButton) {
@@ -1089,6 +1205,7 @@ let measureMode = "height";
 let measureReadoutEl = null;
 let measureChipValue = null;
 let measureRows = null;
+let measurePulseTimer = null;
 
 export function createMeasurementsReadout() {
   if (document.getElementById("measure-readout")) return;
@@ -1191,10 +1308,12 @@ function updateMeasureChip(measurements) {
   }
 
   // Update chip value (guarded against churn: only when the text changes).
+  let changed = false;
   if (measurements && mode) {
     const text = formatUnits(mode.get(measurements));
     if (chipValue && chipValue.textContent !== text) {
       chipValue.textContent = text;
+      changed = true;
     }
   }
 
@@ -1207,9 +1326,21 @@ function updateMeasureChip(measurements) {
         const text = formatUnits(m.get(measurements));
         if (valueEl.textContent !== text) {
           valueEl.textContent = text;
+          changed = true;
         }
       }
     });
+  }
+
+  if (changed) {
+    const chip = measureReadoutEl.querySelector("#measure-chip");
+    if (chip) {
+      chip.classList.add("live-updating");
+      clearTimeout(measurePulseTimer);
+      measurePulseTimer = setTimeout(() => {
+        chip.classList.remove("live-updating");
+      }, 450);
+    }
   }
 }
 

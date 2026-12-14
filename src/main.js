@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import "./style.css";
 
 import { setupEnvironment } from "./environment.js";
@@ -18,6 +19,7 @@ import {
 import {
   openPaintColorPicker,
   closePaintColorPicker,
+  undoPaintColor,
 } from "./paint/paintController.js";
 import { hideHandCursor } from "./UI/handCursor.js";
 
@@ -38,6 +40,7 @@ import {
   CLAY_POT,
   SCULPT,
   COLOR_COUNT,
+  GLAZE_FINISHES,
   raycaster,
   mouse,
   RETRY_DELAY,
@@ -49,10 +52,11 @@ import {
   transitionToDrawRoom,
   transitionToPaintFromDraw,
   transitionToSculptFromPaint,
+  jumpToRoom,
 } from "./rooms/roomcontroller.js";
 import { create, ground, paintHighlight, targetFinger, finger, light } from "./scene/create.js";
 import { adjustColorBrightness } from "./scene/functions.js";
-import { deformClay } from "./sculpt/clayDeformer.js";
+import { deformClay, undoSculpt } from "./sculpt/clayDeformer.js";
 
 import { updateHandInput } from "./interaction/handInput.js";
 import { initPointerInput } from "./interaction/pointerInput.js";
@@ -62,6 +66,7 @@ import {
   updateGestureGuide,
   updateColorButtonUI,
   updatePatternButtonUI,
+  updateGlazeButtonUI,
   setCameraButtonState,
   setVersionButtonState,
   updateStageUI,
@@ -303,6 +308,86 @@ scene.add(finger);
 scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 2));
 scene.add(light);
 
+// Studio reflection map scoped strictly to the pot for glossy/metallic glazes
+try {
+  const pmremGenerator = new THREE.PMREMGenerator(renderer);
+  const roomEnv = new RoomEnvironment();
+  const envTarget = pmremGenerator.fromScene(roomEnv, 0.04);
+  pot.material.envMap = envTarget.texture;
+  pot.material.needsUpdate = true;
+  roomEnv.dispose();
+  pmremGenerator.dispose();
+} catch (error) {
+  console.warn("Could not initialize glaze studio reflections:", error);
+}
+
+// Subtle rim light activated only during Showcase Mode
+const showcaseRimLight = new THREE.PointLight(0xffe6cc, 0, 14);
+showcaseRimLight.position.set(-3, 3.5, -3);
+scene.add(showcaseRimLight);
+
+function applyGlazeFinish(finishId) {
+  const preset =
+    GLAZE_FINISHES.find((item) => item.id === finishId) || GLAZE_FINISHES[0];
+
+  state.glaze.finishId = preset.id;
+
+  if (pot.material) {
+    pot.material.roughness = preset.roughness;
+    pot.material.metalness = preset.metalness;
+    pot.material.clearcoat = preset.clearcoat;
+    pot.material.clearcoatRoughness = preset.clearcoatRoughness;
+    pot.material.envMapIntensity = preset.envMapIntensity;
+    pot.material.needsUpdate = true;
+  }
+
+  updateGlazeButtonUI(preset);
+}
+
+function cycleGlazeFinish() {
+  const currentIndex = GLAZE_FINISHES.findIndex(
+    (item) => item.id === state.glaze.finishId,
+  );
+  const nextIndex = (currentIndex + 1) % GLAZE_FINISHES.length;
+  applyGlazeFinish(GLAZE_FINISHES[nextIndex].id);
+}
+
+function setShowcaseMode(active) {
+  const nextActive = Boolean(active);
+  if (state.showcase.active === nextActive) {
+    return;
+  }
+
+  state.showcase.active = nextActive;
+  document.body.classList.toggle("showcase-mode", nextActive);
+
+  if (nextActive) {
+    state.showcase.savedRadius = state.camera.radius;
+    state.showcase.savedVerticalAngle = state.camera.targetVerticalAngle;
+    state.showcase.savedAngle = state.camera.targetAngle;
+
+    state.showcase.targetRadius = 4.6;
+    state.camera.targetVerticalAngle = 0.22;
+
+    closePaintColorPicker();
+    closeDrawPatternPicker();
+    closeStageConfirm();
+    hideHandCursor();
+    hideStampHighlight();
+    paintHighlight.visible = false;
+    finger.visible = false;
+    stopSculptSound();
+    updateWheelSound(0);
+
+    state.thumbsUp.thumbsUpActive = false;
+    state.thumbsUp.thumbsUpStartTime = null;
+    hideThumbsUpTimer();
+  } else {
+    state.showcase.targetRadius = state.showcase.savedRadius;
+    state.camera.targetVerticalAngle = state.showcase.savedVerticalAngle;
+  }
+}
+
 // CLAY
 const initialClayPositions = geometry.attributes.position.array.slice();
 const clayPositions = geometry.attributes.position.array.slice();
@@ -526,7 +611,7 @@ initUI({
 
   // UNDO
   onUndo: () => {
-    undoPaint();
+    performUndo();
   },
 
   // 3D VIEWER
@@ -545,11 +630,107 @@ initUI({
   onOpenPatternPicker: () => {
     openDrawPatternPicker();
   },
+
+  // GLAZE FINISH
+  onGlazeCycle: () => {
+    cycleGlazeFinish();
+  },
+
+  // SHOWCASE MODE
+  onShowcaseToggle: () => {
+    setShowcaseMode(!state.showcase.active);
+  },
 });
 
-// Sync initial color / pattern button previews
+// Sync initial color / pattern / glaze button previews
 updateColorButtonUI(COLOR_PALETTE[state.paint.selectedColorIndex] || COLOR_PALETTE[0]);
 updatePatternButtonUI(PATTERNS[state.draw.selectedPatternIndex] || PATTERNS[0]);
+applyGlazeFinish(state.glaze.finishId);
+
+function performUndo() {
+  switch (state.room) {
+    case ROOM_STATE.SCULPT_ROOM:
+      if (undoSculpt(geometry, clayPositions)) {
+        renderer.shadowMap.needsUpdate = true;
+        updateMeasurementsUI(measurePot(geometry));
+      }
+      break;
+
+    case ROOM_STATE.PAINT_ROOM:
+      undoPaintColor(geometry);
+      break;
+
+    case ROOM_STATE.DRAW_ROOM:
+      undoPaint();
+      break;
+
+    default:
+      break;
+  }
+}
+
+// Presenter hotkeys:
+// S = Showcase Mode, G = Cycle Glaze, Esc = Exit Showcase
+// Z / Ctrl+Z = Undo, Space = Pause/Resume Wheel, 1/2/3 = Jump Rooms
+window.addEventListener("keydown", (e) => {
+  const target = e.target;
+  if (
+    target &&
+    (target.tagName === "INPUT" ||
+      target.tagName === "TEXTAREA" ||
+      target.tagName === "SELECT" ||
+      target.isContentEditable)
+  ) {
+    return;
+  }
+
+  // Allow Ctrl+Z / Cmd+Z as well as bare Z
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
+    if (e.key === "z" || e.key === "Z") {
+      e.preventDefault();
+      performUndo();
+    }
+    return;
+  }
+
+  if (e.ctrlKey || e.metaKey || e.altKey) {
+    return;
+  }
+
+  if (e.key === "s" || e.key === "S") {
+    e.preventDefault();
+    setShowcaseMode(!state.showcase.active);
+  } else if (e.key === "Escape" && state.showcase.active) {
+    e.preventDefault();
+    setShowcaseMode(false);
+  } else if (e.key === "g" || e.key === "G") {
+    e.preventDefault();
+    cycleGlazeFinish();
+  } else if (e.key === "z" || e.key === "Z") {
+    e.preventDefault();
+    performUndo();
+  } else if (e.code === "Space" || e.key === " ") {
+    e.preventDefault();
+    state.wheel.paused = !state.wheel.paused;
+    if (state.wheel.paused) {
+      updateWheelSound(0);
+    }
+  } else if (e.key === "1") {
+    e.preventDefault();
+    closeStageConfirm();
+    jumpToRoom(ROOM_STATE.SCULPT_ROOM);
+  } else if (e.key === "2") {
+    e.preventDefault();
+    closeStageConfirm();
+    jumpToRoom(ROOM_STATE.PAINT_ROOM);
+  } else if (e.key === "3") {
+    e.preventDefault();
+    closeStageConfirm();
+    jumpToRoom(ROOM_STATE.DRAW_ROOM, {
+      onBeforeEnterDraw: () => initDraw(scene, pot),
+    });
+  }
+});
 
 // Initialize thumbs up timer UI
 createThumbsUpTimer();
@@ -661,11 +842,14 @@ function updateClay() {
 
 // ANIMATION
 let lastMeasureUpdate = 0;
-const MEASURE_UPDATE_INTERVAL = 5000; // update measurements ~every 5s to cut lag
+let lastMeasuredPosVersion = -1;
+let lastFrameTime = performance.now();
+const MEASURE_UPDATE_INTERVAL = 150; // live dimensions throttled to ~150ms when geometry changes
 
 // Shadow maps only need to refresh while the pottery wheel spins. The paint
 // and draw rooms have a static pot, so freeze the maps after one final update.
 let shadowRoom = null;
+let shadowShowcase = false;
 
 function getRoomHudLabel(room) {
   switch (room) {
@@ -683,21 +867,28 @@ function getRoomHudLabel(room) {
 function animate() {
   requestAnimationFrame(animate);
 
-  if (state.room !== shadowRoom) {
+  const nowMs = performance.now();
+  const dt = Math.min((nowMs - lastFrameTime) / 1000, 0.05);
+  lastFrameTime = nowMs;
+
+  if (state.room !== shadowRoom || state.showcase.active !== shadowShowcase) {
     shadowRoom = state.room;
-    renderer.shadowMap.autoUpdate = state.room === ROOM_STATE.SCULPT_ROOM;
+    shadowShowcase = state.showcase.active;
+    renderer.shadowMap.autoUpdate =
+      state.room === ROOM_STATE.SCULPT_ROOM || state.showcase.active;
     renderer.shadowMap.needsUpdate = true;
   }
 
   const video = getDebugVideo();
   const canDetectHand =
+    !state.showcase.active &&
     state.input.appMode === "desktop" &&
     state.input.cameraActive &&
     handInitialized &&
     !state.input.pointerActive &&
     video &&
     video.readyState >= 2;
-  const hand = canDetectHand ? detectHand(video, performance.now()) : null;
+  const hand = canDetectHand ? detectHand(video, nowMs) : null;
 
   if (hand && hand.length >= 21) {
     // DEBUG HAND
@@ -764,7 +955,7 @@ function animate() {
     hideThumbsUpTimer();
   }
 
-  // CAMERA
+  // CAMERA & SHOWCASE TRANSITIONS
   state.camera.angle +=
     THREE.MathUtils.lerp(
       0,
@@ -781,28 +972,57 @@ function animate() {
       0.1,
     );
 
+  if (state.showcase.targetRadius !== null) {
+    state.camera.radius = THREE.MathUtils.lerp(
+      state.camera.radius,
+      state.showcase.targetRadius,
+      0.08,
+    );
+    if (Math.abs(state.camera.radius - state.showcase.targetRadius) < 0.01) {
+      state.camera.radius = state.showcase.targetRadius;
+      state.showcase.targetRadius = null;
+    }
+  }
+
+  showcaseRimLight.intensity = THREE.MathUtils.lerp(
+    showcaseRimLight.intensity,
+    state.showcase.active ? 2.2 : 0,
+    0.08,
+  );
+
   updateCamera();
 
   // CLAY
-  if (state.room === ROOM_STATE.SCULPT_ROOM) {
+  if (state.room === ROOM_STATE.SCULPT_ROOM && !state.showcase.active) {
     updateClay();
   }
 
-  // POTTERY WHEEL
-  if (state.room === ROOM_STATE.SCULPT_ROOM) {
-    const time = performance.now() * 0.001;
-    const WHEEL_BASE_SPEED = 0.5;
-    const WHEEL_WAVE = Math.sin(time * 0.7) * 0.08;
-    const WHEEL_SPEED = WHEEL_BASE_SPEED + WHEEL_WAVE;
-    pot.rotation.y += WHEEL_SPEED;
-    updateWheelSound(WHEEL_SPEED / WHEEL_BASE_SPEED);
+  // POTTERY WHEEL / SHOWCASE TURNTABLE
+  if (state.showcase.active) {
+    pot.rotation.y += 0.45 * dt;
+    updateWheelSound(0);
+  } else if (state.room === ROOM_STATE.SCULPT_ROOM) {
+    if (!state.wheel.paused) {
+      const time = nowMs * 0.001;
+      const WHEEL_BASE_SPEED = 0.5;
+      const WHEEL_WAVE = Math.sin(time * 0.7) * 0.08;
+      const WHEEL_SPEED = WHEEL_BASE_SPEED + WHEEL_WAVE;
+      pot.rotation.y += WHEEL_SPEED;
+      updateWheelSound(WHEEL_SPEED / WHEEL_BASE_SPEED);
+    } else {
+      updateWheelSound(0);
+    }
   } else {
     updateWheelSound(0);
   }
 
-  // MEASUREMENTS (throttled to ~every 5s)
-  const nowMs = performance.now();
-  if (nowMs - lastMeasureUpdate >= MEASURE_UPDATE_INTERVAL) {
+  // LIVE DIMENSIONS (react to geometry changes, throttled to ~150ms)
+  const posAttr = geometry.attributes.position;
+  if (
+    posAttr.version !== lastMeasuredPosVersion &&
+    nowMs - lastMeasureUpdate >= MEASURE_UPDATE_INTERVAL
+  ) {
+    lastMeasuredPosVersion = posAttr.version;
     lastMeasureUpdate = nowMs;
     updateMeasurementsUI(measurePot(geometry));
   }

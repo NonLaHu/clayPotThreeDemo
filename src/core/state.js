@@ -61,4 +61,20 @@ camera: {
     sculptMode: "width", // "width" | "height" | "orbit"
     pointerActive: false,
   },
+
+  glaze: {
+    finishId: "matte",
+  },
+
+  showcase: {
+    active: false,
+    targetRadius: null,
+    savedRadius: 5,
+    savedVerticalAngle: 0.15,
+    savedAngle: 0.45,
+  },
+
+  wheel: {
+    paused: false,
+  },
 };

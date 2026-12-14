@@ -1438,3 +1438,135 @@ body.mode-mobile #debug-cam-box {
   border-color: #fff8dc;
   background: rgba(181, 101, 53, 0.3);
 }
+
+/* =========================
+   Glaze Finish Swatch & Showcase Mode
+   ========================= */
+
+.hud-glaze-swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.25);
+  background: #b56535;
+}
+
+.hud-glaze-swatch[data-finish="matte"] {
+  background: radial-gradient(circle at 35% 35%, #c87645 0%, #9b5228 100%);
+}
+
+.hud-glaze-swatch[data-finish="satin"] {
+  background: radial-gradient(circle at 32% 30%, #f1b88a 0%, #b56535 55%, #6d3616 100%);
+}
+
+.hud-glaze-swatch[data-finish="glossy"] {
+  background: radial-gradient(circle at 30% 25%, #ffffff 0%, #e59866 28%, #8f4720 68%, #2e1508 100%);
+  box-shadow: 0 0 8px rgba(255, 240, 220, 0.35), inset 0 1px 3px rgba(255, 255, 255, 0.8);
+}
+
+.hud-glaze-swatch[data-finish="metallic"] {
+  background: linear-gradient(135deg, #fff3d6 0%, #d4a359 38%, #5e3d19 65%, #f5d89a 100%);
+  box-shadow: 0 0 8px rgba(212, 163, 89, 0.45);
+}
+
+#ui-overlay,
+#measure-readout,
+#debug-cam-box,
+#thumbs-up-timer,
+#color-lock-timer,
+.color-lock-timer {
+  transition: opacity 0.35s ease;
+}
+
+body.showcase-mode #ui-overlay,
+body.showcase-mode #measure-readout,
+body.showcase-mode #debug-cam-box,
+body.showcase-mode #thumbs-up-timer,
+body.showcase-mode #color-lock-timer,
+body.showcase-mode .color-lock-timer {
+  opacity: 0;
+  pointer-events: none !important;
+}
+
+.showcase-bar {
+  position: fixed;
+  left: 50%;
+  bottom: calc(22px + env(safe-area-inset-bottom));
+  transform: translateX(-50%) translateY(10px);
+  z-index: 150;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 999px;
+  background: rgba(18, 18, 22, 0.72);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica,
+    Arial, sans-serif;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s ease, transform 0.3s ease;
+}
+
+body.showcase-mode .showcase-bar {
+  opacity: 0.72;
+  pointer-events: auto;
+  transform: translateX(-50%) translateY(0);
+}
+
+body.showcase-mode .showcase-bar:hover {
+  opacity: 1;
+}
+
+.showcase-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: #f3f4f6;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.showcase-pill-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+}
+
+.showcase-pill-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+.showcase-divider {
+  width: 1px;
+  height: 18px;
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.showcase-key-hint {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  color: #9ca3af;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+/* Live Dimensions update pulse */
+.measure-chip.live-updating {
+  border-color: #d87c46;
+  box-shadow: 0 0 18px rgba(216, 124, 70, 0.35), 0 8px 32px rgba(0, 0, 0, 0.4);
+}
